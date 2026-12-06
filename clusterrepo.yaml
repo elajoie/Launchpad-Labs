@@ -3,7 +3,7 @@
 apiVersion: catalog.cattle.io/v1
 kind: ClusterRepo
 metadata:
-  name: Launchpad-Labs
+  name: launchpad-labs
 spec:
   gitRepo: https://github.com/elajoie/Launchpad-Labs
   gitBranch: main
