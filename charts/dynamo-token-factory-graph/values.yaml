@@ -17,6 +17,12 @@ aggReplicas: 2
 
 hfTokenSecret: hf-token-secret
 
+# UCX transports used by NIXL for KV-cache transfer. "^ib" disables InfiniBand/RDMA:
+# on a single node the GPUs exchange KV cache over CUDA IPC/copy, and RDMA would
+# need an unlimited locked-memory limit (ulimit -l) in the container. Set "" to
+# leave UCX on its defaults (e.g. multi-node with RDMA).
+ucxTls: "^ib"
+
 modelCache:
   size: 100Gi
   storageClass: nfs-client

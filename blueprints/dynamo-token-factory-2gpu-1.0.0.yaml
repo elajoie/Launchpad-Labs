@@ -71,7 +71,7 @@ spec:
     # =========================================================================
     - chartName: dynamo-token-factory-graph
       chartRepo: launchpad-labs
-      chartVersion: 1.0.0
+      chartVersion: 1.0.1
       targetNamespace: token-factory
       releaseName: token-factory-graph
       values:
@@ -79,6 +79,7 @@ spec:
         model: Qwen/Qwen3-8B
         maxModelLen: 32768
         image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0
+        ucxTls: "^ib"                      # single node: skip InfiniBand/RDMA for NIXL
         mode: disagg                       # 2 x L40S: GPU 0 prefill, GPU 1 decode
         prefillReplicas: 1
         decodeReplicas: 1

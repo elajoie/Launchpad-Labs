@@ -21,6 +21,12 @@ podTemplate:
       env:
       - name: HF_HOME
         value: /model-cache
+      {{- with .root.Values.ucxTls }}
+      # UCX transports for NIXL KV transfer. "^ib" skips InfiniBand/RDMA, which
+      # needs unlimited locked memory; single-node transfers use CUDA IPC/copy.
+      - name: UCX_TLS
+        value: {{ . | quote }}
+      {{- end }}
       envFrom:
       - secretRef:
           name: {{ .root.Values.hfTokenSecret }}
