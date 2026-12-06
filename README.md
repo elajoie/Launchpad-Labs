@@ -25,7 +25,7 @@ This edition replaces them with:
 
     # 1. Push this directory to a public Git repo, set gitRepo in clusterrepo.yaml
     kubectl apply -f clusterrepo.yaml
-    kubectl get clusterrepo token-factory-charts     # wait for Downloaded / no error
+    kubectl get clusterrepo launchpad-labs     # wait for Downloaded / no error
 
     # 2. Dynamo operator first
     kubectl apply -f blueprints/dynamo-platform-1.7.0.yaml

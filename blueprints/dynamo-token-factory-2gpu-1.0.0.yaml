@@ -70,7 +70,7 @@ spec:
     # Git-backed ClusterRepo. Topology is set by values (mode: disagg | agg).
     # =========================================================================
     - chartName: dynamo-token-factory-graph
-      chartRepo: token-factory-charts
+      chartRepo: launchpad-labs
       chartVersion: 1.0.0
       targetNamespace: token-factory
       releaseName: token-factory-graph
