@@ -1,0 +1,162 @@
+# =============================================================================
+# LaunchPad Lab 1 – Dynamo Token Factory Blueprint (2 x L40S edition)
+# =============================================================================
+# CRD: blueprints.ai-factory.suse.com (kind: Blueprint, cluster-scoped)
+#
+# Schema: SUSE AI Factory operator 2.4.x (no dependsOn / kustomize).
+# Install the "NVIDIA Dynamo Platform" blueprint first; this one needs its CRDs.
+#
+# Two components:
+#
+#   1. dynamo-token-factory-graph  -> the DynamoGraphDeployment (frontend + KV
+#                                     router + prefill + decode workers) and a
+#                                     model-cache PVC, from a Git ClusterRepo
+#   2. litellm                     -> governed, metered OpenAI-compatible front
+#                                     door: virtual keys, teams, budgets,
+#                                     rate limits, per-token cost accounting
+#
+# LaunchPad sizing: 2 x L40S 48 GB, PCIe, no NVLink, no MIG.
+#   GPU 0 -> prefill worker, GPU 1 -> decode worker. NIXL moves KV cache over PCIe.
+#
+# Request flow:
+#   client --(virtual key)--> LiteLLM :4000 --> Dynamo Frontend :8000
+#          --> KV-aware router --> prefill worker --(NIXL KV transfer)--> decode worker
+#
+# PREREQUISITES (in namespace token-factory, before installing):
+#   * Secret hf-token-secret        (key HF_TOKEN)
+#   * Secret litellm-credentials    (PROXY_MASTER_KEY, LITELLM_SALT_KEY,
+#                                    UI_USERNAME, UI_PASSWORD)
+#   * NGC credentials configured in AI Factory Settings
+#   * Blueprint "NVIDIA Dynamo Platform" installed and Active
+#   * ClusterRepo token-factory-charts (Git) on the Rancher cluster
+#   * A StorageClass named local-path (or edit storageClassName below)
+# =============================================================================
+apiVersion: ai-factory.suse.com/v1alpha1
+kind: Blueprint
+metadata:
+  name: dynamo-token-factory-2gpu-1-0-0
+  labels:
+    ai-factory.suse.com/blueprint-name: dynamo-token-factory-2gpu
+    ai-factory.suse.com/blueprint-version: 1.0.0
+spec:
+  displayName: Dynamo Token Factory (2 GPU)
+  source: Custom
+  version: 1.0.0
+  description: |-
+    Self-hosted token factory: NVIDIA Dynamo disaggregated serving (KV-aware
+    router, separate prefill and decode vLLM workers, NIXL KV transfer) behind
+    a LiteLLM gateway that issues virtual keys, enforces team budgets and
+    rate limits, and meters every token. Model Qwen/Qwen3-8B (BF16) on
+    2 GPUs: 1 prefill + 1 decode. Sized for the NVIDIA LaunchPad
+    "SUSE AI Factory: SLES 16.0 - 2x L40S (PCIe)" environment.
+
+    PREREQUISITES
+      1. Install the "NVIDIA Dynamo Platform" blueprint and wait for Active.
+      2. Register ClusterRepo "token-factory-charts" (see clusterrepo.yaml).
+      3. Create these Secrets in namespace "token-factory":
+
+      kubectl create namespace token-factory
+      kubectl -n token-factory create secret generic hf-token-secret \
+        --from-literal=HF_TOKEN="hf_xxx"
+      kubectl -n token-factory create secret generic litellm-credentials \
+        --from-literal=PROXY_MASTER_KEY="sk-$(openssl rand -hex 24)" \
+        --from-literal=LITELLM_SALT_KEY="sk-$(openssl rand -hex 24)" \
+        --from-literal=UI_USERNAME=admin \
+        --from-literal=UI_PASSWORD='<strong-password>'
+  components:
+
+    # =========================================================================
+    # COMPONENT 1: the serving graph, shipped as a small Helm chart from a
+    # Git-backed ClusterRepo. Topology is set by values (mode: disagg | agg).
+    # =========================================================================
+    - chartName: dynamo-token-factory-graph
+      chartRepo: token-factory-charts
+      chartVersion: 1.0.0
+      targetNamespace: token-factory
+      releaseName: token-factory-graph
+      values:
+        graphName: token-factory           # -> Service token-factory-frontend
+        model: Qwen/Qwen3-8B
+        maxModelLen: 32768
+        image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0
+        mode: disagg                       # 2 x L40S: GPU 0 prefill, GPU 1 decode
+        prefillReplicas: 1
+        decodeReplicas: 1
+        modelCache:
+          size: 100Gi
+          storageClass: local-path
+
+    # =========================================================================
+    # COMPONENT 2: LiteLLM – the metered, governed front door.
+    # =========================================================================
+    - chartName: litellm
+      chartRepo: suse-ai-registry
+      chartVersion: 1.81.13
+      targetNamespace: token-factory
+      values:
+        global:
+          imageRegistry: ""
+          imagePullSecrets:
+            - application-collection
+        image:
+          registry: registry.suse.com
+          repository: ai/containers/litellm-database
+          tag: v1.81.13
+          pullPolicy: IfNotPresent
+        replicaCount: 1
+        masterkeySecretName: litellm-credentials
+        masterkeySecretKey: PROXY_MASTER_KEY
+        environmentSecrets:
+          - litellm-credentials
+        db:
+          deployStandalone: true
+          useExisting: false
+          database: litellm
+        postgresql:
+          architecture: standalone
+          auth:
+            database: litellm
+            username: litellm
+            password: ChangeMe-litellm-db-password        # CHANGE ME
+            postgres-password: ChangeMe-litellm-db-password
+          persistence:
+            storageClass: "local-path"
+          podTemplates:
+            initContainers:
+              volume-permissions:
+                enabled: true
+        migrationJob:
+          enabled: true
+        proxyConfigMap:
+          create: true
+        proxy_config:
+          general_settings:
+            master_key: os.environ/PROXY_MASTER_KEY
+            store_model_in_db: true
+            store_prompts_in_spend_logs: false
+          litellm_settings:
+            drop_params: true
+          model_list:
+            # The Dynamo frontend registers the model under its HF id.
+            - model_name: qwen3-8b
+              litellm_params:
+                model: openai/Qwen/Qwen3-8B
+                api_base: http://token-factory-frontend:8000/v1
+                api_key: dynamo-has-no-auth
+                # Internal "price list" -> drives spend tracking and budgets.
+                input_cost_per_token: 0.0000001      # $0.10 / 1M input tokens
+                output_cost_per_token: 0.0000004     # $0.40 / 1M output tokens
+              model_info:
+                access_groups: ["general"]
+        service:
+          type: ClusterIP
+          port: 4000
+        ingress:
+          enabled: false
+          className: nginx
+          hosts:
+            - host: tokens.example.com
+              paths:
+                - path: /
+                  pathType: Prefix
+          tls: []

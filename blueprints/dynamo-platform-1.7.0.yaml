@@ -1,0 +1,42 @@
+# =============================================================================
+# Dynamo Platform blueprint (operator + CRDs) – install BEFORE the token factory
+# Schema: SUSE AI Factory operator 2.4.x (no dependsOn / kustomize)
+# =============================================================================
+apiVersion: ai-factory.suse.com/v1alpha1
+kind: Blueprint
+metadata:
+  name: dynamo-platform-1-7-0
+  labels:
+    ai-factory.suse.com/blueprint-name: dynamo-platform
+    ai-factory.suse.com/blueprint-version: 1.7.0
+spec:
+  displayName: NVIDIA Dynamo Platform
+  source: Custom
+  version: 1.7.0
+  description: |-
+    NVIDIA Dynamo operator (dynamo-platform-enterprise 1.7.0) for a single
+    node. CRDs are embedded in the operator image and applied automatically.
+    etcd, NATS, Grove and KAI Scheduler are disabled: Dynamo 1.x uses TCP/ZMQ
+    planes by default, and Grove/KAI are only needed for multi-node.
+
+    Install into namespace "dynamo-system" and wait until the workload is
+    Active before installing the Dynamo Token Factory blueprint.
+  components:
+    - chartName: dynamo-platform-enterprise
+      chartRepo: nvidia-ai-dynamo          # check: kubectl get clusterrepos | grep dynamo
+      chartVersion: 1.7.0
+      targetNamespace: dynamo-system
+      releaseName: dynamo-platform
+      vendor: nvidia                       # delivers ngc-secret / ngc-api to the namespace
+      values:
+        global:
+          etcd:
+            install: false
+          nats:
+            install: false
+          grove:
+            install: false
+            enabled: false
+          kai-scheduler:
+            install: false
+            enabled: false

@@ -1,0 +1,40 @@
+{{- $kvEvents := "{\"publisher\":\"zmq\",\"topic\":\"kv-events\",\"endpoint\":\"tcp://*:20080\",\"enable_kv_cache_events\":true}" -}}
+apiVersion: nvidia.com/v1beta1
+kind: DynamoGraphDeployment
+metadata:
+  name: {{ .Values.graphName }}
+spec:
+  components:
+  # --- OpenAI-compatible HTTP frontend + KV-aware router ---------------------
+  - name: Frontend
+    type: frontend
+    replicas: 1
+    podTemplate:
+      spec:
+        containers:
+        - name: main
+          image: {{ .Values.image }}
+          env:
+          - name: DYN_ROUTER_MODE
+            value: kv
+{{- if eq .Values.mode "disagg" }}
+  # --- Decode workers: token generation (memory-bandwidth bound) -------------
+  - name: decode
+    type: decode
+    replicas: {{ .Values.decodeReplicas }}
+    {{- include "tf.workerSpec" (dict "root" . "extraArgs" (list "--disaggregation-mode" "decode" "--kv-transfer-config" "{\"kv_connector\":\"NixlConnector\",\"kv_role\":\"kv_consumer\"}")) | nindent 4 }}
+  # --- Prefill workers: prompt processing (compute bound) --------------------
+  - name: prefill
+    type: prefill
+    replicas: {{ .Values.prefillReplicas }}
+    {{- include "tf.workerSpec" (dict "root" . "extraArgs" (list "--disaggregation-mode" "prefill" "--kv-transfer-config" "{\"kv_connector\":\"NixlConnector\",\"kv_role\":\"kv_producer\"}" "--kv-events-config" $kvEvents)) | nindent 4 }}
+{{- else if eq .Values.mode "agg" }}
+  # --- Aggregated workers: prefill + decode in one process -------------------
+  # Type and flags follow upstream examples/backends/vllm/deploy/agg_router.yaml.
+  - name: worker
+    type: worker
+    replicas: {{ .Values.aggReplicas }}
+    {{- include "tf.workerSpec" (dict "root" . "extraArgs" (list "--kv-events-config" $kvEvents)) | nindent 4 }}
+{{- else }}
+{{- fail "mode must be disagg or agg" }}
+{{- end }}

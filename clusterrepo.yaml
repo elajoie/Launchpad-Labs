@@ -1,0 +1,9 @@
+# Git-backed Rancher ClusterRepo that serves the dynamo-token-factory-graph chart.
+# Apply on the Rancher (local) cluster. Replace gitRepo with your repository.
+apiVersion: catalog.cattle.io/v1
+kind: ClusterRepo
+metadata:
+  name: Launchpad-Labs
+spec:
+  gitRepo: https://github.com/elajoie/Launchpad-Labs
+  gitBranch: main

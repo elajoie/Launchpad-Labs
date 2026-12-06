@@ -1,0 +1,14 @@
+# Shared Hugging Face cache. RWO is fine on a single node: every worker pod
+# lands on the same node and mounts the same volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: model-cache
+  annotations:
+    helm.sh/resource-policy: keep    # keep downloaded weights across upgrades and uninstalls
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ .Values.modelCache.storageClass | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.modelCache.size }}

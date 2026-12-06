@@ -1,0 +1,22 @@
+# Name of the DynamoGraphDeployment. The frontend Service is "<graphName>-frontend",
+# which LiteLLM's api_base points at.
+graphName: token-factory
+
+model: Qwen/Qwen3-8B
+maxModelLen: 32768
+
+# Keep the runtime image tag equal to the dynamo-platform chart version.
+image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0
+
+# disagg: separate prefill and decode workers, KV cache moved by NIXL
+# agg:    aggregated workers (prefill + decode in one process), KV-aware routing between them
+mode: disagg
+prefillReplicas: 1
+decodeReplicas: 1
+aggReplicas: 2
+
+hfTokenSecret: hf-token-secret
+
+modelCache:
+  size: 100Gi
+  storageClass: local-path

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: dynamo-token-factory-graph
+description: NVIDIA Dynamo serving graph (DynamoGraphDeployment + model-cache PVC) for the SUSE AI Factory token factory lab
+type: application
+version: 1.0.0
+appVersion: "1.7.0"
