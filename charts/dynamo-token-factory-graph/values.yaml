@@ -19,4 +19,4 @@ hfTokenSecret: hf-token-secret
 
 modelCache:
   size: 100Gi
-  storageClass: local-path
+  storageClass: nfs-client

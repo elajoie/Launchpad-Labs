@@ -29,7 +29,7 @@
 #   * NGC credentials configured in AI Factory Settings
 #   * Blueprint "NVIDIA Dynamo Platform" installed and Active
 #   * ClusterRepo token-factory-charts (Git) on the Rancher cluster
-#   * A StorageClass named local-path (or edit storageClassName below)
+#   * A StorageClass named nfs-client (or edit storageClassName below)
 # =============================================================================
 apiVersion: ai-factory.suse.com/v1alpha1
 kind: Blueprint
@@ -83,7 +83,7 @@ spec:
         aggReplicas: 2
         modelCache:
           size: 100Gi
-          storageClass: local-path
+          storageClass: nfs-client
 
     # =========================================================================
     # COMPONENT 2: LiteLLM – the metered, governed front door.
@@ -119,7 +119,7 @@ spec:
             password: ChangeMe-litellm-db-password        # CHANGE ME
             postgres-password: ChangeMe-litellm-db-password
           persistence:
-            storageClass: "local-path"
+            storageClass: "nfs-client"
           podTemplates:
             initContainers:
               volume-permissions:
