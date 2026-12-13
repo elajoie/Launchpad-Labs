@@ -20,7 +20,7 @@ the lab workloads are yours to deploy, configure, and evaluate.
 | Platform | SUSE AI Factory with NVIDIA 2.5.0 (operator 2.5.0 or later), Rancher Prime, NVIDIA GPU Operator |
 | Software | NVIDIA Dynamo 1.7.0 (`dynamo-platform-enterprise` chart, `vllm-runtime` image), LiteLLM 1.81.13 (SUSE image), Qwen3-8B (BF16, about 16 GB) |
 | GPUs used | 2: GPU 0 runs prefill, GPU 1 runs decode |
-| You need | A Hugging Face token, and NGC and SUSE registry entitlements |
+| You need | A Hugging Face token, an NGC API key, SUSE Application Collection access, and a SUSE registration code entitled to SUSE AI |
 
 ## Learning objectives
 

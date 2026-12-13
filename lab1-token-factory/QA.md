@@ -54,7 +54,7 @@ credentials:
     password: "<ngc-api-key>"
   suseRegistry:
     username: "regcode"
-    password: "<suse-registration-code>"
+    password: "<suse-ai-registration-code>"
 EOF
 chmod 600 ~/aif.yaml
 

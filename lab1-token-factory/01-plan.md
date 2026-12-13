@@ -70,7 +70,7 @@ The AI Factory operator pulls charts and images from three registries. Give it a
 | --- | --- | --- | --- |
 | `applicationCollection` | SUSE Application Collection, `oci://dp.apps.rancher.io/charts` | Your Application Collection user (email) | An Application Collection access token |
 | `nvidia` | NVIDIA NGC, e.g. `https://helm.ngc.nvidia.com/nvidia` | The literal string `$oauthtoken` | Your NGC API key (`nvapi-…`) |
-| `suseRegistry` | SUSE Registry, `oci://registry.suse.com/ai/charts` | The literal string `regcode` | Your SUSE registration code |
+| `suseRegistry` | SUSE Registry, `oci://registry.suse.com/ai/charts` and the `registry.suse.com/ai/containers` images (LiteLLM) | The literal string `regcode` | A SUSE registration code **entitled to SUSE AI** (a SLES or Rancher code is refused) |
 
 Create `aif.yaml` with your own values. The quoted `'EOF'` stops the shell from expanding `$oauthtoken`:
 
@@ -88,7 +88,7 @@ credentials:
   # credential for oci://registry.suse.com/ai/charts
   suseRegistry:
     username: "regcode"
-    password: "<suse-registration-code>"
+    password: "<suse-ai-registration-code>"
 EOF
 chmod 600 ~/aif.yaml
 ```
