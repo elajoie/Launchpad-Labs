@@ -119,7 +119,11 @@ spec:
             apiVersion: nvidia.com/v1beta1
             kind: DynamoGraphDeployment
             metadata:
-              name: token-factory          # -> Service token-factory-frontend
+              # New name: Dynamo forbids changing a graph's component topology in
+              # place (prefill/decode -> worker), so 1.1.0 replaces the 1.0.0 graph
+              # instead of editing it. The upgrade deletes token-factory and
+              # creates token-factory-agg; serving pauses while the GPUs move over.
+              name: token-factory-agg      # -> Service token-factory-agg-frontend
               namespace: token-factory
             spec:
               components:
@@ -261,7 +265,7 @@ spec:
             - model_name: qwen3-8b
               litellm_params:
                 model: openai/Qwen/Qwen3-8B
-                api_base: http://token-factory-frontend:8000/v1
+                api_base: http://token-factory-agg-frontend:8000/v1   # 1.1.0 graph
                 api_key: dynamo-has-no-auth
                 # Internal "price list" -> drives spend tracking and budgets.
                 input_cost_per_token: 0.0000001      # $0.10 / 1M input tokens

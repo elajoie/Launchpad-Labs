@@ -321,16 +321,19 @@ export WL_NS=<namespace> WL=<name>      # the dynamo-token-factory-2gpu row
 kubectl -n $WL_NS patch aiworkloads.ai-factory.suse.com $WL --type merge \
   -p '{"spec":{"source":{"blueprint":{"version":"1.1.0"}}}}'
 kubectl -n $WL_NS get aiworkloads.ai-factory.suse.com $WL -o jsonpath='{.spec.source.blueprint.version}{"\n"}'
-kubectl -n token-factory get dynamographdeployment token-factory -o jsonpath='{.spec.components[*].name}{"\n"}'
+kubectl -n token-factory get dynamographdeployment
+kubectl -n token-factory get dynamographdeployment token-factory-agg -o jsonpath='{.spec.components[*].name}{"\n"}'
 kubectl -n token-factory get pods -w | grep -E 'worker|prefill|decode'
 python3 ~/lab1/ttft.py unique
 python3 ~/lab1/ttft.py shared
 FRONTEND=$(kubectl -n token-factory get pods -o name | grep frontend | head -1)
 kubectl -n token-factory logs $FRONTEND --tail=100 | grep -i -E 'route|overlap|kv'
 curl -s ${BASE}/v1/models -H "Authorization: Bearer $KEY_A" | jq
+kill %1 2>/dev/null; kubectl -n token-factory port-forward svc/token-factory-agg-frontend 8000:8000 &
+curl -s localhost:8000/v1/models | jq
 ```
 
-- Expect: workload version `1.1.0`; DynamoGraphDeployment components `Frontend worker`; two `worker` pods, no prefill/decode pods; `KEY_A` still works.
+- Expect: workload version `1.1.0`; only DynamoGraphDeployment `token-factory-agg`, components `Frontend worker`; two `worker` pods, no prefill/decode pods; `KEY_A` still works.
 
 ## 17. Cleanup
 

@@ -63,7 +63,9 @@ kubectl get --raw /api/v1/namespaces/nvidia-gpu-operator/services/nvidia-dcgm-ex
 
 ## Optional: publish version 1.1.0 with KV-aware routing
 
-Version 1.1.0 changes the serving topology on the same two GPUs: two **aggregated** workers, each doing prefill and decode, with the KV router choosing between them. Blueprints are immutable, so a topology change is a new version. In `blueprints/dynamo-token-factory-2gpu-1.1.0.yaml`, only the overlay's `DynamoGraphDeployment` differs: the `prefill` and `decode` components become one `worker` component.
+Version 1.1.0 changes the serving topology on the same two GPUs: two **aggregated** workers, each doing prefill and decode, with the KV router choosing between them. Blueprints are immutable, so a topology change is a new version. In `blueprints/dynamo-token-factory-2gpu-1.1.0.yaml`, the overlay's `DynamoGraphDeployment` changes: the `prefill` and `decode` components become one `worker` component.
+
+Dynamo does not allow changing a graph's component topology in place, so 1.1.0 names its graph `token-factory-agg`. The upgrade deletes the `token-factory` graph and creates the new one, and LiteLLM's route moves to the new frontend Service, `token-factory-agg-frontend`. Serving pauses for a few minutes while the GPUs move to the new workers.
 
 ```yaml
               - name: worker
@@ -88,15 +90,18 @@ The `worker` type and flags follow upstream `examples/backends/vllm/deploy/agg_r
     kubectl -n <namespace> patch aiworkloads.ai-factory.suse.com <name> --type merge \
       -p '{"spec":{"source":{"blueprint":{"version":"1.1.0"}}}}'
     ```
-    The Dynamo operator removes the prefill and decode pods and starts two workers. Weights load from `model-cache`, so nothing downloads again.
+    The `token-factory` graph and its prefill and decode pods go away, and `token-factory-agg` starts two workers. Weights load from `model-cache`, so nothing downloads again.
 3. Watch the change:
     ```bash
     kubectl -n token-factory get pods -w | grep -E 'worker|prefill|decode'
     ```
 4. Rerun both tests from *Run the same load twice*, then check routing decisions in the frontend log:
     ```bash
+    kubectl -n token-factory get dynamographdeployment          # only token-factory-agg
     kubectl -n token-factory logs <frontend-pod-name> --tail=100 | grep -i -E 'route|overlap|kv'
     ```
+
+For Dynamo metrics after the upgrade, port-forward the new Service: `kubectl -n token-factory port-forward svc/token-factory-agg-frontend 8000:8000 &`.
 
 In the `shared` run, the router sends requests to the worker that already holds the prefix. Compare TTFT and wall time with the disaggregated version, and note which topology suits short chat prompts on PCIe L40S.
 
