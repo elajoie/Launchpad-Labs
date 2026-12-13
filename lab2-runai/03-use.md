@@ -34,7 +34,7 @@ kubectl get ns | grep runai-
 
 ## Schedule a GPU job
 
-Submit a workload that needs one GPU through the Run:ai scheduler. Either use the Run:ai UI's new-workload flow (a training workload in project `lab`, image `nvcr.io/nvidia/cuda:12.4.1-base-ubuntu22.04`, command `nvidia-smi`, 1 GPU), or submit a pod from the terminal:
+Submit a workload that needs one GPU through the Run:ai scheduler. Either use the Run:ai UI's new-workload flow (a training workload in project `lab`, image `nvcr.io/nvidia/cuda:12.4.1-base-ubuntu22.04`, command `sh -c "nvidia-smi && sleep 300"`, 1 GPU), or submit a pod from the terminal:
 
 ```bash
 kubectl apply -f - <<'EOF'
@@ -49,7 +49,7 @@ spec:
   containers:
   - name: cuda
     image: nvcr.io/nvidia/cuda:12.4.1-base-ubuntu22.04
-    command: ["nvidia-smi"]
+    command: ["sh", "-c", "nvidia-smi && sleep 300"]   # stays on the GPU for 5 minutes
     resources:
       limits:
         nvidia.com/gpu: 1
@@ -59,9 +59,9 @@ kubectl -n runai-lab get pod gpu-check -w
 kubectl -n runai-lab logs gpu-check
 ```
 
-The log shows one L40S. The workload appears in the Run:ai UI under project `lab`, using its quota.
+The log shows one L40S. The pod keeps the GPU for 5 minutes. The workload appears in the Run:ai UI under project `lab`, using its quota.
 
-Now try the quota: submit a second copy named `gpu-check-2` while the first is still running, or raise `nvidia.com/gpu` to `2`. With a quota of 1, Run:ai can still place it on an idle GPU as over-quota, but it can be preempted when other projects need their guaranteed share. Watch where each pod lands with `kubectl -n runai-lab get pods -o wide` and in the UI.
+Now try the quota: while `gpu-check` is still running, apply the same manifest again with the name `gpu-check-2`. With a quota of 1, Run:ai can still place it on an idle GPU as over-quota, but it can be preempted when other projects need their guaranteed share. Watch where each pod lands with `kubectl -n runai-lab get pods -o wide` and in the UI.
 
 Clean up the test pods:
 
