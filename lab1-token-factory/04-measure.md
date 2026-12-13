@@ -81,7 +81,14 @@ The `worker` type and flags follow upstream `examples/backends/vllm/deploy/agg_r
     ```bash
     kubectl apply -f ~/lab1/blueprints/dynamo-token-factory-2gpu-1.1.0.yaml
     ```
-2. On **SUSE AI Factory › Workloads**, upgrade the token factory workload to **1.1.0**. The Dynamo operator removes the prefill and decode pods and starts two workers. Weights load from `model-cache`, so nothing downloads again.
+2. Upgrade the running workload. Registering 1.1.0 only makes it available; the workload stays on 1.0.0 until you change its version. On **SUSE AI Factory › Workloads**, upgrade the token factory workload to **1.1.0**, or from the terminal:
+    ```bash
+    kubectl get aiworkloads.ai-factory.suse.com -A \
+      -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,VERSION:.spec.source.blueprint.version
+    kubectl -n <namespace> patch aiworkloads.ai-factory.suse.com <name> --type merge \
+      -p '{"spec":{"source":{"blueprint":{"version":"1.1.0"}}}}'
+    ```
+    The Dynamo operator removes the prefill and decode pods and starts two workers. Weights load from `model-cache`, so nothing downloads again.
 3. Watch the change:
     ```bash
     kubectl -n token-factory get pods -w | grep -E 'worker|prefill|decode'

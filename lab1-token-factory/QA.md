@@ -308,11 +308,20 @@ kubectl get --raw /api/v1/namespaces/nvidia-gpu-operator/services/nvidia-dcgm-ex
 
 ```bash
 kubectl apply -f ~/lab1/blueprints/dynamo-token-factory-2gpu-1.1.0.yaml
+kubectl get blueprints.ai-factory.suse.com | grep token-factory
+kubectl get aiworkloads.ai-factory.suse.com -A \
+  -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,BLUEPRINT:.spec.source.blueprint.name,VERSION:.spec.source.blueprint.version
+export WL_NS=<namespace> WL=<name>      # the dynamo-token-factory-2gpu row
 ```
 
-- UI: **SUSE AI Factory › Workloads** › token factory workload › upgrade to **1.1.0**.
+- Expect: both `1-0-0` and `1-1-0` Blueprints; the workload on `1.0.0`.
+- UI: **SUSE AI Factory › Workloads** › token factory workload › upgrade to **1.1.0**. Or from the terminal:
 
 ```bash
+kubectl -n $WL_NS patch aiworkloads.ai-factory.suse.com $WL --type merge \
+  -p '{"spec":{"source":{"blueprint":{"version":"1.1.0"}}}}'
+kubectl -n $WL_NS get aiworkloads.ai-factory.suse.com $WL -o jsonpath='{.spec.source.blueprint.version}{"\n"}'
+kubectl -n token-factory get dynamographdeployment token-factory -o jsonpath='{.spec.components[*].name}{"\n"}'
 kubectl -n token-factory get pods -w | grep -E 'worker|prefill|decode'
 python3 ~/lab1/ttft.py unique
 python3 ~/lab1/ttft.py shared
@@ -321,7 +330,7 @@ kubectl -n token-factory logs $FRONTEND --tail=100 | grep -i -E 'route|overlap|k
 curl -s ${BASE}/v1/models -H "Authorization: Bearer $KEY_A" | jq
 ```
 
-- Expect: two `worker` pods, no prefill/decode pods; workload on 1.1.0; `KEY_A` still works.
+- Expect: workload version `1.1.0`; DynamoGraphDeployment components `Frontend worker`; two `worker` pods, no prefill/decode pods; `KEY_A` still works.
 
 ## 17. Cleanup
 
