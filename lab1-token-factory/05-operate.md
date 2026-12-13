@@ -4,7 +4,6 @@
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| `kubectl apply` of the blueprint fails with `unknown field "spec.components[n].dependsOn"` or `kustomize` | The cluster runs operator 2.4.x | Upgrade SUSE AI Factory to 2.5.0. The 2.4.x edition is in this repository's history at commit `a63b1a8` |
 | Overlay bundle errors with `no matches for kind "DynamoGraphDeployment"` | The Dynamo operator is not Ready yet, or `dependsOn` is missing | Check `kubectl -n dynamo-system get pods`. Fleet retries the overlay once the CRD exists |
 | Platform component cannot fetch its chart | NGC credentials missing, or a different ClusterRepo name | Check *SUSE AI Factory › Settings* and `kubectl get clusterrepos \| grep dynamo`. Use the name shown in `chartRepo` |
 | Worker pods `Pending` | A GPU is held by another workload, or the PVC is unbound | `kubectl describe pod`. Both GPUs must be free; check the `nfs-client` StorageClass |

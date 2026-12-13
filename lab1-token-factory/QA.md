@@ -38,7 +38,7 @@ kubectl get crd blueprints.ai-factory.suse.com
 df -h /var/lib/rancher
 ```
 
-- Expect: 2 × L40S, 1 Ready node, allocatable GPUs `2`, GPU Operator pods Running, `nfs-client` StorageClass, aif chart `2.4.x` or `2.5.x`, Blueprint CRD present.
+- Expect: 2 × L40S, 1 Ready node, allocatable GPUs `2`, GPU Operator pods Running, `nfs-client` StorageClass, aif chart `2.5.0`, Blueprint CRD present.
 
 ## 4. Registry credentials
 
@@ -57,16 +57,15 @@ credentials:
 EOF
 chmod 600 ~/aif.yaml
 
-helm version --short
 helm upgrade aif-operator oci://ghcr.io/suse/chart/aif-operator:2.5.0 \
   --namespace aif-operator --create-namespace \
-  --reset-then-reuse-values -f ~/aif.yaml
+  --reuse-values -f ~/aif.yaml
 kubectl -n aif-operator rollout status deploy -l app.kubernetes.io/name=aif-operator
 helm list -n aif-operator
 rm ~/aif.yaml
 ```
 
-- Expect: Helm v3.14 or later; `helm list` shows chart `aif-operator-2.5.0`.
+- Expect: `helm list` shows chart `aif-operator-2.5.0`.
 - UI: **SUSE AI Factory › Settings**. Expect: NGC and Application Collection credentials set.
 
 ## 5. Namespace and Secrets
