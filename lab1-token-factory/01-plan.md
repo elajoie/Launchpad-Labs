@@ -54,7 +54,7 @@ kubectl -n nvidia-gpu-operator get pods
 # 4. Storage class for the model cache and Postgres
 kubectl get storageclass            # expect nfs-client
 
-# 5. SUSE AI Factory operator version: this lab needs 2.5.0 or later
+# 5. SUSE AI Factory operator version: 2.4.x is upgraded to 2.5.0 in the next step
 helm list -A | grep -i aif
 kubectl get crd blueprints.ai-factory.suse.com
 
@@ -98,13 +98,15 @@ Apply it to the operator:
 ```bash
 helm upgrade aif-operator oci://ghcr.io/suse/chart/aif-operator:2.5.0 \
   --namespace aif-operator --create-namespace \
-  --reuse-values -f ~/aif.yaml
+  --reset-then-reuse-values -f ~/aif.yaml
 
 kubectl -n aif-operator rollout status deploy -l app.kubernetes.io/name=aif-operator
+helm list -n aif-operator      # expect chart aif-operator-2.5.0
 rm ~/aif.yaml        # the values are now stored in the cluster
 ```
 
-- `--reuse-values` keeps the settings the LaunchPad image was installed with; `-f` only adds the credentials.
+- This step also upgrades the operator to 2.5.0, which this lab needs. Check `helm version --short` first: `--reset-then-reuse-values` needs Helm 3.14 or later.
+- `--reset-then-reuse-values` starts from the 2.5.0 chart's defaults and reapplies the settings the LaunchPad image was installed with; `-f` adds the credentials. Plain `--reuse-values` fails with `manager.image.tag 2.4.0 is older than this chart (2.5.0)`, because it keeps the old release's pinned image versions.
 - Do this before you install the blueprint in [Deploy the factory](02-deploy.md).
 - Helm keeps these values in its release history, so treat the cluster as holding your credentials and use personal or lab-scoped keys.
 

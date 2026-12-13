@@ -42,6 +42,8 @@ kubectl -n nvidia-gpu-operator get pods | head -5             # GPU Operator pre
 kubectl -n aif-operator get deployments -L helm.sh/chart
 ```
 
+If the operator is still 2.4.x, upgrade it to 2.5.0 first with the registry-credentials step in [Lab 1, Plan and verify](../lab1-token-factory/01-plan.md) (`helm upgrade … --reset-then-reuse-values`).
+
 Record the answers. If `prometheuses.monitoring.coreos.com` exists, untick `prometheus-operator` at install time. If it is missing, keep it.
 
 The hardware minimum is NVIDIA's documented minimum for Run:ai with the control plane and cluster on one cluster. Below it, preflight fails. Chapter 4 shows how an administrator can lower a threshold for a lab, but NVIDIA does not support Run:ai below its documented minimum.

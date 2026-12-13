@@ -21,6 +21,7 @@ kubectl -n nvidia-gpu-operator get pods | head -5
 kubectl -n aif-operator get deployments -L helm.sh/chart
 ```
 
+- If the aif chart is `2.4.x`: run Lab 1 QA step 4 first.
 - Expect: ≥ 20 CPU, ≥ 32 Gi memory, ≥ 160 GB disk, GPUs ≥ 1, a `(default)` StorageClass, an IngressClass, cert-manager CRD present, GPU Operator Running, aif chart `2.5.0` or later.
 - Record: whether `prometheuses.monitoring.coreos.com` exists.
 
