@@ -22,4 +22,3 @@ Each lab's guide says which folder to work in.
 ## Releases
 
 - **v2.5.0**: Lab 1 for SUSE AI Factory with NVIDIA 2.5.0 (one blueprint, `dependsOn`, inline `aif-overlay`).
-- Commit `a63b1a8`: the earlier SUSE AI Factory 2.4.x edition of Lab 1 (two blueprints and a Git-backed chart).
