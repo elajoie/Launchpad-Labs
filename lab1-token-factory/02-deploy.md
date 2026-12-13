@@ -123,6 +123,7 @@ The `DynamoGraphDeployment` in the overlay defines the serving graph:
 - **`dependsOn`** lists sibling `chartName`s. Fleet deploys the overlay only once the Dynamo operator is Ready, so the `DynamoGraphDeployment` CRD exists. LiteLLM starts once the graph is Ready.
 - **`UCX_TLS=^ib`** is set on both workers. Without it, UCX tries the server's InfiniBand/RDMA adapter for the KV transfer and fails with `ibv_reg_mr … Please set max locked memory (ulimit -l) to 'unlimited'`. Both GPUs are in one server, so NIXL uses CUDA IPC and copy instead.
 - **Shared `model-cache` PVC.** Weights download once to `nfs-client`. Both versions use the same PVC name, so a topology upgrade reuses the downloaded weights.
+- **No volumes left behind.** `model-cache` belongs to the overlay release, so deleting the workload deletes it. The LiteLLM component carries a small Kustomize patch that sets `persistentVolumeClaimRetentionPolicy: whenDeleted: Delete` on the `litellm-postgresql` StatefulSet, so its database volume goes with it.
 - **Image tag `1.7.0`.** Keep the runtime image equal to the platform chart version.
 - **One front door.** Clients only talk to LiteLLM. The Dynamo frontend stays `ClusterIP`.
 - **Internal pricing.** The per-token costs turn spend into money, so budgets and chargeback work. In production, set them from GPU-hours ÷ tokens per hour.

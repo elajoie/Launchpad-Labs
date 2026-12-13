@@ -127,6 +127,12 @@ kubectl -n token-factory get pod litellm-postgresql-0 -o jsonpath='{.spec.imageP
 ```
 
 - Expect: `suse-ai-pull-combined`.
+
+```bash
+kubectl -n token-factory get statefulset litellm-postgresql -o jsonpath='{.spec.persistentVolumeClaimRetentionPolicy}{"\n"}'
+```
+
+- Expect: `{"whenDeleted":"Delete","whenScaled":"Retain"}`.
 - UI: **SUSE AI Factory › Workloads**. Expect: **Active**.
 
 ```bash
@@ -323,10 +329,13 @@ curl -s ${BASE}/v1/models -H "Authorization: Bearer $KEY_A" | jq
 
 ```bash
 kill %1 2>/dev/null
+kubectl -n token-factory get pvc
+kubectl get pv | grep token-factory
+kubectl get storageclass nfs-client -o jsonpath='{.reclaimPolicy}'; echo
 kubectl delete namespace token-factory
-kubectl delete namespace dynamo-system
+kubectl delete namespace dynamo-system --ignore-not-found
 kubectl delete blueprint dynamo-token-factory-2gpu-1-0-0 dynamo-token-factory-2gpu-1-1-0 --ignore-not-found
 rm -rf ~/lab1 ~/launchpad-labs ~/team-a.json ~/team-b.json
 ```
 
-- Expect: namespaces gone; no Blueprints named `dynamo-token-factory-2gpu-*`.
+- Expect: after the workload delete, `get pvc` shows `No resources found`; no `token-factory` PersistentVolumes (with `reclaimPolicy` `Delete`); namespaces gone; no Blueprints named `dynamo-token-factory-2gpu-*`.

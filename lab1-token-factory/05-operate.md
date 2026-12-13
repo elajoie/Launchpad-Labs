@@ -20,14 +20,20 @@
 
 LaunchPad resets the server at the end of your reservation. To clean up earlier:
 
-1. **SUSE AI Factory › Workloads**: delete the token factory workload. This removes its three Fleet bundles, including the Dynamo operator.
-2. Remove what remains:
+1. **SUSE AI Factory › Workloads**: delete the token factory workload. This uninstalls its three components, the Dynamo operator included, and deletes both volumes: `model-cache` and the LiteLLM Postgres volume.
+2. Check that no volumes remain, then remove what the blueprint did not create:
 
    ```bash
-   kubectl delete namespace token-factory      # secrets, PVCs, cached weights
-   kubectl delete namespace dynamo-system      # only if nothing else uses Dynamo
+   kubectl -n token-factory get pvc               # expect: No resources found
+   kubectl -n token-factory get dynamographdeployment,pods
+   kubectl delete namespace token-factory         # your Secrets and the Ingress
+   kubectl delete namespace dynamo-system --ignore-not-found
    kubectl delete blueprint dynamo-token-factory-2gpu-1-0-0 dynamo-token-factory-2gpu-1-1-0 --ignore-not-found
    ```
+
+If `model-cache` stays in `Terminating`, a worker pod still holds it: the Dynamo operator was removed before it could delete the serving graph's pods. Delete the leftover pods with `kubectl -n token-factory delete pods --all`, and the volume goes.
+
+Deleting a PVC deletes its PersistentVolume when the StorageClass `reclaimPolicy` is `Delete`. Check with `kubectl get storageclass nfs-client -o jsonpath='{.reclaimPolicy}'`; with `Retain`, remove the released PersistentVolumes by hand.
 
 ## Next labs in the series
 

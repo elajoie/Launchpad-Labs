@@ -100,6 +100,7 @@ spec:
 
           # Shared Hugging Face cache on NFS. Weights download once and survive
           # topology upgrades (1.0.0 <-> 1.1.0) because the PVC name stays the same.
+          # Part of this release: deleting the workload deletes it.
           overlay/model-cache-pvc.yaml: |
             apiVersion: v1
             kind: PersistentVolumeClaim
@@ -234,6 +235,28 @@ spec:
       releaseName: litellm                 # predictable Service name: litellm
       dependsOn:
         - aif-overlay                      # start once the serving graph is Ready
+      # Post-render the chart: delete the Postgres PVC together with its
+      # StatefulSet, so deleting the workload leaves no volume behind.
+      # Fleet prepends the rendered chart to this overlay's resources.
+      kustomize:
+        dir: overlay
+        files:
+          overlay/kustomization.yaml: |
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            patches:
+              - target:
+                  kind: StatefulSet
+                  name: litellm-postgresql
+                patch: |
+                  apiVersion: apps/v1
+                  kind: StatefulSet
+                  metadata:
+                    name: litellm-postgresql
+                  spec:
+                    persistentVolumeClaimRetentionPolicy:
+                      whenDeleted: Delete
+                      whenScaled: Retain
       values:
         global:
           imageRegistry: ""
