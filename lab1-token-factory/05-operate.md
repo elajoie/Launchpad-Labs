@@ -12,6 +12,7 @@
 | Model download fails | Bad `HF_TOKEN`, or no egress to huggingface.co | Fix the secret and delete the pod |
 | Requests hang after prefill | NIXL KV transfer failing over PCIe | Check that both worker logs show NIXL initialised, and that the runtime image tag matches the platform version (1.7.0) |
 | LiteLLM returns `Connection refused` or 5xx for `qwen3-8b` | Dynamo workers still loading, or the frontend Service has a different name | Wait for the workers; then `kubectl -n token-factory get svc` and fix `api_base` in the LiteLLM UI or a new blueprint version |
+| `litellm-postgresql-0` or `litellm` in `ImagePullBackOff`: `dp.apps.rancher.io/… no basic auth credentials` | A blueprint lists its own `imagePullSecrets`, so the operator does not add `suse-ai-pull-combined` | Keep `global.imagePullSecrets: []` in the LiteLLM values, and check the Application Collection credentials in **SUSE AI Factory › Settings** |
 | LiteLLM pod fails at start | `litellm-credentials` missing, or Postgres PVC `Pending` | Recreate the Secret (see [Deploy the factory](02-deploy.md)); check the StorageClass |
 
 ## Remove your lab resources

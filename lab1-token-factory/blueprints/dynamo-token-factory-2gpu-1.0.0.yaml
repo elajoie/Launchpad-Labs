@@ -19,7 +19,6 @@
 #
 # PREREQUISITES (before installing):
 #   * Namespace token-factory with Secrets hf-token-secret and litellm-credentials
-#   * Registry Secret application-collection in token-factory (registry.suse.com)
 #   * NGC credentials configured in AI Factory Settings
 #   * StorageClass nfs-client
 #   * Replace ChangeMe-litellm-db-password below (same value in every version)
@@ -238,8 +237,9 @@ spec:
       values:
         global:
           imageRegistry: ""
-          imagePullSecrets:
-            - application-collection
+          # Empty on purpose: the operator fills it with suse-ai-pull-combined,
+          # which covers dp.apps.rancher.io and registry.suse.com.
+          imagePullSecrets: []
         image:
           registry: registry.suse.com
           repository: ai/containers/litellm-database
