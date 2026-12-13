@@ -1,35 +1,28 @@
 # =============================================================================
-# LaunchPad Lab 1 – Dynamo Token Factory Blueprint (2 x L40S edition)
+# Dynamo Token Factory (2 GPU) – SUSE AI Factory with NVIDIA 2.5.x blueprint
 # =============================================================================
 # CRD: blueprints.ai-factory.suse.com (kind: Blueprint, cluster-scoped)
+# Requires SUSE AI Factory operator 2.5.0 or later (dependsOn, kustomize,
+# built-in aif-overlay chart).
 #
-# Schema: SUSE AI Factory operator 2.4.x (no dependsOn / kustomize).
-# Install the "NVIDIA Dynamo Platform" blueprint first; this one needs its CRDs.
+# One blueprint, three components, deployed in dependency order by Fleet:
 #
-# Two components:
-#
-#   1. dynamo-token-factory-graph  -> the DynamoGraphDeployment (frontend + KV
-#                                     router + prefill + decode workers) and a
-#                                     model-cache PVC, from a Git ClusterRepo
-#   2. litellm                     -> governed, metered OpenAI-compatible front
-#                                     door: virtual keys, teams, budgets,
-#                                     rate limits, per-token cost accounting
+#   1. dynamo-platform-enterprise  -> NVIDIA Dynamo operator (+ CRDs), dynamo-system
+#   2. aif-overlay                 -> DynamoGraphDeployment + model-cache PVC
+#                                     (inline Kustomize overlay), token-factory
+#                                     dependsOn: dynamo-platform-enterprise
+#   3. litellm                     -> governed, metered OpenAI-compatible gateway,
+#                                     token-factory. dependsOn: aif-overlay
 #
 # LaunchPad sizing: 2 x L40S 48 GB, PCIe, no NVLink, no MIG.
 #   GPU 0 -> prefill worker, GPU 1 -> decode worker. NIXL moves KV cache over PCIe.
 #
-# Request flow:
-#   client --(virtual key)--> LiteLLM :4000 --> Dynamo Frontend :8000
-#          --> KV-aware router --> prefill worker --(NIXL KV transfer)--> decode worker
-#
-# PREREQUISITES (in namespace token-factory, before installing):
-#   * Secret hf-token-secret        (key HF_TOKEN)
-#   * Secret litellm-credentials    (PROXY_MASTER_KEY, LITELLM_SALT_KEY,
-#                                    UI_USERNAME, UI_PASSWORD)
+# PREREQUISITES (before installing):
+#   * Namespace token-factory with Secrets hf-token-secret and litellm-credentials
+#   * Registry Secret application-collection in token-factory (registry.suse.com)
 #   * NGC credentials configured in AI Factory Settings
-#   * Blueprint "NVIDIA Dynamo Platform" installed and Active
-#   * ClusterRepo token-factory-charts (Git) on the Rancher cluster
-#   * A StorageClass named nfs-client (or edit storageClassName below)
+#   * StorageClass nfs-client
+#   * Replace ChangeMe-litellm-db-password below (same value in every version)
 # =============================================================================
 apiVersion: ai-factory.suse.com/v1alpha1
 kind: Blueprint
@@ -43,17 +36,12 @@ spec:
   source: Custom
   version: 1.0.0
   description: |-
-    Self-hosted token factory: NVIDIA Dynamo disaggregated serving (KV-aware
-    router, separate prefill and decode vLLM workers, NIXL KV transfer) behind
-    a LiteLLM gateway that issues virtual keys, enforces team budgets and
-    rate limits, and meters every token. Model Qwen/Qwen3-8B (BF16) on
-    2 GPUs: 1 prefill + 1 decode. Sized for the NVIDIA LaunchPad
-    "SUSE AI Factory: SLES 16.0 - 2x L40S (PCIe)" environment.
+    Self-hosted token factory: NVIDIA Dynamo serving behind a LiteLLM gateway
+    that issues virtual keys, enforces team budgets and rate limits, and meters
+    every token. Model Qwen/Qwen3-8B (BF16) on 2 GPUs. Version 1.0.0: disaggregated serving, 1 prefill + 1 decode worker with NIXL KV transfer.
+    Requires SUSE AI Factory operator 2.5.0 or later.
 
-    PREREQUISITES
-      1. Install the "NVIDIA Dynamo Platform" blueprint and wait for Active.
-      2. Register ClusterRepo "token-factory-charts" (see clusterrepo.yaml).
-      3. Create these Secrets in namespace "token-factory":
+    PREREQUISITES — create in namespace "token-factory" before installing:
 
       kubectl create namespace token-factory
       kubectl -n token-factory create secret generic hf-token-secret \
@@ -66,34 +54,187 @@ spec:
   components:
 
     # =========================================================================
-    # COMPONENT 1: the serving graph, shipped as a small Helm chart from a
-    # Git-backed ClusterRepo. Topology is set by values (mode: disagg | agg).
+    # COMPONENT 1: NVIDIA Dynamo platform (operator; CRDs are embedded in the
+    # operator image and applied automatically). Single node: no etcd, NATS,
+    # Grove or KAI needed. Dynamo 1.x uses TCP/ZMQ planes by default.
     # =========================================================================
-    - chartName: dynamo-token-factory-graph
-      chartRepo: launchpad-labs
-      chartVersion: 1.0.1
-      targetNamespace: token-factory
-      releaseName: token-factory-graph
+    - chartName: dynamo-platform-enterprise
+      chartRepo: nvidia-ai-dynamo          # check: kubectl get clusterrepos | grep dynamo
+      chartVersion: 1.7.0
+      targetNamespace: dynamo-system
+      releaseName: dynamo-platform
+      vendor: nvidia                       # delivers ngc-secret / ngc-api to the namespace
       values:
-        graphName: token-factory           # -> Service token-factory-frontend
-        model: Qwen/Qwen3-8B
-        maxModelLen: 32768
-        image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0
-        ucxTls: "^ib"                      # single node: skip InfiniBand/RDMA for NIXL
-        mode: disagg                       # 2 x L40S: GPU 0 prefill, GPU 1 decode
-        prefillReplicas: 1
-        decodeReplicas: 1
-        modelCache:
-          size: 100Gi
-          storageClass: nfs-client
+        global:
+          etcd:
+            install: false
+          nats:
+            install: false
+          grove:
+            install: false
+            enabled: false
+          kai-scheduler:
+            install: false
+            enabled: false
 
     # =========================================================================
-    # COMPONENT 2: LiteLLM – the metered, governed front door.
+    # COMPONENT 2: the serving graph, shipped as an inline Kustomize overlay on
+    # the operator's built-in "manifests only" chart. Waits for the Dynamo
+    # operator so the DynamoGraphDeployment CRD exists.
+    # =========================================================================
+    - chartName: aif-overlay
+      chartRepo: aif-builtin
+      chartVersion: 1.0.0
+      targetNamespace: token-factory
+      releaseName: token-factory-graph
+      dependsOn:
+        - dynamo-platform-enterprise
+      kustomize:
+        dir: overlay
+        files:
+          overlay/kustomization.yaml: |
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            resources:
+              - model-cache-pvc.yaml
+              - dynamo-graph.yaml
+
+          # Shared Hugging Face cache on NFS. Weights download once and survive
+          # topology upgrades (1.0.0 <-> 1.1.0) because the PVC name stays the same.
+          overlay/model-cache-pvc.yaml: |
+            apiVersion: v1
+            kind: PersistentVolumeClaim
+            metadata:
+              name: model-cache
+              namespace: token-factory
+            spec:
+              accessModes: ["ReadWriteOnce"]
+              storageClassName: nfs-client
+              resources:
+                requests:
+                  storage: 100Gi
+
+          # Keep the runtime image tag equal to the platform chart version.
+          overlay/dynamo-graph.yaml: |
+            apiVersion: nvidia.com/v1beta1
+            kind: DynamoGraphDeployment
+            metadata:
+              name: token-factory          # -> Service token-factory-frontend
+              namespace: token-factory
+            spec:
+              components:
+              # --- OpenAI-compatible HTTP frontend + KV-aware router -------------
+              - name: Frontend
+                type: frontend
+                replicas: 1
+                podTemplate:
+                  spec:
+                    containers:
+                    - name: main
+                      image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0
+                      env:
+                      - name: DYN_ROUTER_MODE
+                        value: kv
+
+              # --- Decode worker: token generation (memory-bandwidth bound) -------
+              - name: decode
+                type: decode
+                replicas: 1                # GPU 1
+                podTemplate:
+                  spec:
+                    volumes:
+                    - name: model-cache
+                      persistentVolumeClaim:
+                        claimName: model-cache
+                    containers:
+                    - name: main
+                      image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0
+                      workingDir: /workspace/examples/backends/vllm
+                      command: ["python3", "-m", "dynamo.vllm"]
+                      args:
+                      - --model
+                      - Qwen/Qwen3-8B
+                      - --max-model-len
+                      - "32768"
+                      - --disaggregation-mode
+                      - decode
+                      - --kv-transfer-config
+                      - '{"kv_connector":"NixlConnector","kv_role":"kv_consumer"}'
+                      env:
+                      - name: HF_HOME
+                        value: /model-cache
+                      # NIXL KV transfer: skip InfiniBand/RDMA. On one node the GPUs use
+                      # CUDA IPC/copy; RDMA would need unlimited locked memory (ulimit -l).
+                      - name: UCX_TLS
+                        value: "^ib"
+                      envFrom:
+                      - secretRef:
+                          name: hf-token-secret
+                      volumeMounts:
+                      - name: model-cache
+                        mountPath: /model-cache
+                      resources:
+                        limits:
+                          nvidia.com/gpu: "1"
+                        requests:
+                          ephemeral-storage: 10Gi
+
+              # --- Prefill worker: prompt processing (compute bound) ---------------
+              - name: prefill
+                type: prefill
+                replicas: 1                # GPU 0
+                podTemplate:
+                  spec:
+                    volumes:
+                    - name: model-cache
+                      persistentVolumeClaim:
+                        claimName: model-cache
+                    containers:
+                    - name: main
+                      image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0
+                      workingDir: /workspace/examples/backends/vllm
+                      command: ["python3", "-m", "dynamo.vllm"]
+                      args:
+                      - --model
+                      - Qwen/Qwen3-8B
+                      - --max-model-len
+                      - "32768"
+                      - --disaggregation-mode
+                      - prefill
+                      - --kv-transfer-config
+                      - '{"kv_connector":"NixlConnector","kv_role":"kv_producer"}'
+                      - --kv-events-config
+                      - '{"publisher":"zmq","topic":"kv-events","endpoint":"tcp://*:20080","enable_kv_cache_events":true}'
+                      env:
+                      - name: HF_HOME
+                        value: /model-cache
+                      # NIXL KV transfer: skip InfiniBand/RDMA. On one node the GPUs use
+                      # CUDA IPC/copy; RDMA would need unlimited locked memory (ulimit -l).
+                      - name: UCX_TLS
+                        value: "^ib"
+                      envFrom:
+                      - secretRef:
+                          name: hf-token-secret
+                      volumeMounts:
+                      - name: model-cache
+                        mountPath: /model-cache
+                      resources:
+                        limits:
+                          nvidia.com/gpu: "1"
+                        requests:
+                          ephemeral-storage: 10Gi
+
+    # =========================================================================
+    # COMPONENT 3: LiteLLM – the metered, governed front door. Waits for the
+    # serving graph so its model route has a backend.
     # =========================================================================
     - chartName: litellm
       chartRepo: suse-ai-registry
       chartVersion: 1.81.13
       targetNamespace: token-factory
+      releaseName: litellm                 # predictable Service name: litellm
+      dependsOn:
+        - aif-overlay                      # start once the serving graph is Ready
       values:
         global:
           imageRegistry: ""
