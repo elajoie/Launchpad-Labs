@@ -8,6 +8,7 @@ Raw steps for QA. Run in order in the LaunchPad System Console. `UI:` lines are 
 export HF_TOKEN_VALUE='hf_xxxxxxxxxxxxxxxxxxxxxxxx'
 export UI_PASSWORD_VALUE='<choose-a-strong-password>'
 export HOST='<id>-in-k8s-litellm.apps.launchpad.nvidia.com'
+export LAB_BRANCH=lab2-runai     # branch under test; main after merge
 ```
 
 ## 1. Rancher first login
@@ -88,7 +89,8 @@ kubectl -n token-factory get secrets
 
 ```bash
 command -v git >/dev/null || sudo zypper --non-interactive install git-core
-git clone https://github.com/elajoie/Launchpad-Labs.git ~/launchpad-labs
+git clone -b "$LAB_BRANCH" https://github.com/elajoie/Launchpad-Labs.git ~/launchpad-labs
+git -C ~/launchpad-labs branch --show-current
 git -C ~/launchpad-labs rev-parse --short HEAD
 cp -r ~/launchpad-labs/lab1-token-factory ~/lab1
 cd ~/lab1 && ls blueprints
@@ -96,9 +98,10 @@ DB_PASSWORD=$(openssl rand -hex 24)
 sed -i "s/ChangeMe-litellm-db-password/$DB_PASSWORD/g" blueprints/dynamo-token-factory-2gpu-*.yaml
 unset DB_PASSWORD
 grep -c ChangeMe blueprints/*.yaml
+grep -n -A1 'imagePullSecrets' blueprints/*.yaml
 ```
 
-- Expect: two blueprint files; `grep -c ChangeMe` prints `0` for both.
+- Expect: branch `$LAB_BRANCH`; two blueprint files; `grep -c ChangeMe` prints `0` for both; LiteLLM `imagePullSecrets: []` in both.
 
 ## 7. Install blueprint 1.0.0
 
@@ -118,6 +121,12 @@ kubectl -n token-factory get pods -w
 ```
 
 - Expect: Running `token-factory-frontend`, `token-factory-prefill`, `token-factory-decode`, `litellm`, `litellm-postgresql-0`.
+
+```bash
+kubectl -n token-factory get pod litellm-postgresql-0 -o jsonpath='{.spec.imagePullSecrets}{"\n"}'
+```
+
+- Expect: `suse-ai-pull-combined`.
 - UI: **SUSE AI Factory › Workloads**. Expect: **Active**.
 
 ```bash
