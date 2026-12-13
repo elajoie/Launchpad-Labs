@@ -1,6 +1,6 @@
 # 2. Deploy the factory
 
-Use the [Launchpad-Labs repository](https://github.com/elajoie/Launchpad-Labs). It holds one blueprint in two versions. Both select the `nfs-client` StorageClass and need SUSE AI Factory operator 2.5.0 or later.
+Use the [Launchpad-Labs repository](https://github.com/elajoie/Launchpad-Labs). Lab 1 lives in its `lab1-token-factory` folder, which holds one blueprint in two versions. Both select the `nfs-client` StorageClass and need SUSE AI Factory operator 2.5.0 or later.
 
 ## Create the namespace and Secrets
 
@@ -31,11 +31,13 @@ kubectl -n token-factory get secrets
 
 ```bash
 command -v git >/dev/null || sudo zypper --non-interactive install git-core
-git clone https://github.com/elajoie/Launchpad-Labs.git ~/lab1
-cd ~/lab1 && git rev-parse --short HEAD && ls blueprints
+git clone https://github.com/elajoie/Launchpad-Labs.git ~/launchpad-labs
+git -C ~/launchpad-labs rev-parse --short HEAD
+cp -r ~/launchpad-labs/lab1-token-factory ~/lab1     # your working copy
+cd ~/lab1 && ls blueprints
 ```
 
-Record the Git revision with your results. Then set a LiteLLM database password, the same one in both versions, so the optional topology upgrade keeps the database:
+Record the Git revision with your results. You work in the copy at `~/lab1`, so the clone stays clean. Then set a LiteLLM database password, the same one in both versions, so the optional topology upgrade keeps the database:
 
 ```bash
 cd ~/lab1
