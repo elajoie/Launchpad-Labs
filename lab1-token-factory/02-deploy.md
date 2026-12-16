@@ -92,7 +92,7 @@ spec:
           overlay/dynamo-graph.yaml: |          # the DynamoGraphDeployment
           # ... (full manifests in the file)
 
-    - chartName: litellm                        # 3. governed gateway
+    - chartName: litellm                        # 3. private gateway
       chartRepo: suse-ai-registry
       chartVersion: 1.81.13
       targetNamespace: token-factory

@@ -2,7 +2,7 @@
 
 <div class="cover-kicker">NVIDIA accelerated infrastructure</div>
 <h1>Welcome to NVIDIA LaunchPad Labs</h1>
-<h2>Build a Governed Token Factory through SUSE AI Factory with NVIDIA</h2>
+<h2>Build a Private Token Factory through SUSE AI Factory with NVIDIA</h2>
 </div>
 
 <div class="cover-sections">

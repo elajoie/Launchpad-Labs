@@ -1,4 +1,4 @@
-# Lab 1: Build a Governed Token Factory through SUSE AI Factory with NVIDIA 2.5
+# Lab 1: Build a Private Token Factory through SUSE AI Factory with NVIDIA 2.5
 
 NVIDIA LaunchPad lab: NVIDIA Dynamo disaggregated serving behind a LiteLLM gateway with virtual keys, team budgets, rate limits and per-token metering, deployed as **one SUSE AI Factory blueprint** on two NVIDIA L40S GPUs.
 
@@ -52,6 +52,6 @@ This lab runs on the LaunchPad environment **SUSE AI Factory: SUSE Linux Enterpr
 
 | Use | Text |
 | --- | --- |
-| Lab title | Build a Governed Token Factory through “SUSE AI Factory with NVIDIA” |
+| Lab title | Build a Private Token Factory through “SUSE AI Factory with NVIDIA” |
 | Catalog card (≈50 words) | Package NVIDIA Dynamo disaggregated serving and a LiteLLM gateway as one versioned SUSE AI Factory blueprint. Deploy it with one click on two L40S GPUs, issue metered virtual keys to teams, enforce budgets and rate limits, and watch KV-cache reuse cut prompt-processing work. |
 | Track / series | SUSE AI Factory with NVIDIA – Lab 1 of N |

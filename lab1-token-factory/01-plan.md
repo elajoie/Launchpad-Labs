@@ -1,6 +1,6 @@
 # 1. Plan and verify
 
-The goal is an inference service with a single governed entry point. Teams send OpenAI-compatible requests to LiteLLM. Dynamo handles inference behind that gateway, and SUSE AI Factory manages the components as versioned blueprints.
+The goal is an inference service with a single private entry point. Teams send OpenAI-compatible requests to LiteLLM. Dynamo handles inference behind that gateway, and SUSE AI Factory manages the components as versioned blueprints.
 
 ## Understand the serving path
 
@@ -22,7 +22,7 @@ The factory uses both GPUs, one for prefill and one for decode. Everything else 
 
 ## What you will build
 
-A **token factory** is an inference service run like a utility. GPUs turn into tokens, and teams consume them through one governed API where every token is metered, budgeted and rate limited.
+A **token factory** is an inference service run like a utility. GPUs turn into tokens, and teams consume them through one private API where every token is metered, budgeted and rate limited.
 
 - **NVIDIA Dynamo** splits inference into *prefill* (prompt processing, compute-bound) and *decode* (token generation, memory-bandwidth-bound) on separate GPUs, and moves the KV cache between them with **NIXL**.
 - **LiteLLM** is the front door: virtual keys, teams, budgets, TPM/RPM limits and a cost per token.

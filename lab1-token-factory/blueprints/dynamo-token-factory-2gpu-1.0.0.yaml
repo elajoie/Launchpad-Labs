@@ -11,7 +11,7 @@
 #   2. aif-overlay                 -> DynamoGraphDeployment + model-cache PVC
 #                                     (inline Kustomize overlay), token-factory
 #                                     dependsOn: dynamo-platform-enterprise
-#   3. litellm                     -> governed, metered OpenAI-compatible gateway,
+#   3. litellm                     -> private, metered OpenAI-compatible gateway,
 #                                     token-factory. dependsOn: aif-overlay
 #
 # LaunchPad sizing: 2 x L40S 48 GB, PCIe, no NVLink, no MIG.
@@ -225,7 +225,7 @@ spec:
                           ephemeral-storage: 10Gi
 
     # =========================================================================
-    # COMPONENT 3: LiteLLM – the metered, governed front door. Waits for the
+    # COMPONENT 3: LiteLLM – the metered, private front door. Waits for the
     # serving graph so its model route has a backend.
     # =========================================================================
     - chartName: litellm

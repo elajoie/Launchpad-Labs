@@ -1,4 +1,4 @@
-# Build a Governed Token Factory through SUSE AI Factory with NVIDIA
+# Build a Private Token Factory through SUSE AI Factory with NVIDIA
 
 Turn two NVIDIA L40S GPUs into an inference service that teams can consume
 through a metered API. You will deploy NVIDIA Dynamo with separate prefill and
