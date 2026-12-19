@@ -27,7 +27,8 @@ Allow about 90–120 minutes, most of it waiting for images. You should be comfo
 3. Store a secret as a Run:ai **credential** and inject it into a workload as an environment variable.
 4. Attach code from **Git** and persistent storage from a **PVC** as Run:ai data sources.
 5. Create and run an interactive **workspace** with JupyterLab, and fine-tune a model with LoRA on the GPU Run:ai allocated.
-6. Clean up workloads and assets, and remove Run:ai.
+6. Optionally, drive Run:ai from Python with runapy and a service account, and run the fine-tuning as a batch training.
+7. Clean up workloads and assets, and remove Run:ai.
 
 ## Lab steps
 
@@ -39,6 +40,7 @@ Allow about 90–120 minutes, most of it waiting for images. You should be comfo
 | [4. Credential](04-credential.md) | Store your Hugging Face token as a Run:ai credential. |
 | [5. Data source](05-data-source.md) | Add the lab's Git repository and a persistent work volume. |
 | [6. Create and run an interactive workload](06-workspace.md) | Start a JupyterLab workspace on one GPU and fine-tune a model with LoRA. |
+| [Optional: Automate with runapy](06b-runapy.md) | Repeat the steps in Python with runapy, and submit the fine-tuning as a training workload through the Run:ai API. |
 | [7. Clean up the environment](07-clean-up.md) | Delete the workspace and its assets, diagnose problems, and remove Run:ai. |
 
 **GPUs and Lab 1.** Run:ai schedules the server's GPUs. If [Lab 1](../lab1-token-factory/overview.md) still holds both GPUs on this reservation, delete its workload first, or use a fresh reservation.

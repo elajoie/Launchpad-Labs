@@ -4,8 +4,9 @@ NVIDIA LaunchPad lab: install NVIDIA Run:ai 2.26 (control plane and cluster) wit
 
 | Path | What it is |
 | --- | --- |
-| `overview.md`, `01-plan.md` … `07-clean-up.md`, `_sidebar.md`, `_coverpage.md`, `assets/` | The LaunchPad lab guide (Docsify pages) |
+| `overview.md`, `01-plan.md` … `07-clean-up.md`, `06b-runapy.md`, `_sidebar.md`, `_coverpage.md`, `assets/` | The LaunchPad lab guide (Docsify pages) |
 | `notebooks/lora-finetune.ipynb` | The LoRA fine-tuning notebook the workspace runs |
+| `notebooks/runapy-automation.ipynb` | Optional: the same steps through the Run:ai API with runapy, submitting the fine-tuning as a training workload |
 | `notebooks/make_dataset.py`, `notebooks/data/` | The incident-triage dataset (320 training, 60 held-out tickets) and the script that generates it |
 | `QA.md` | Raw steps for QA testing |
 

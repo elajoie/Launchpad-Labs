@@ -11,6 +11,10 @@ POD=$(kubectl -n runai-lab get pods -o name | grep lora-lab | head -1)
 kubectl -n runai-lab exec $POD -- tar -C /workspace/work/adapters -czf - triage-lora > triage-lora.tgz
 ```
 
+## Remove the runapy leftovers (if you did the optional chapter)
+
+The notebook deletes the `lora-train` training. If it stopped before that cell, delete it in **Workload manager › Workloads**. Then open **Access › Service accounts**, select `lab-automation` and delete it: that revokes its client secret.
+
 ## Delete the workspace
 
 In **Workload manager › Workloads**, select `lora-lab` and click **DELETE**. The pod goes away and the GPU returns to the pool:

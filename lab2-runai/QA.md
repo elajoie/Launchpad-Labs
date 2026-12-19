@@ -164,6 +164,33 @@ kubectl -n runai-lab exec $POD -- ls -la /workspace/work/adapters/triage-lora
 - Expect: `triage-train.jsonl`, `triage-eval.jsonl`; nbconvert exits 0; scores table printed with LoRA `all three` well above base; `adapter_model.safetensors` present (tens of MiB).
 - UI (optional): open `work/notebooks/lora-finetune.ipynb` in JupyterLab and run cells interactively.
 
+## 13b. Optional: runapy
+
+- UI (Run:ai): **Access › Service accounts › +NEW SERVICE ACCOUNT** › name `lab-automation` › **CREATE** › copy client ID and secret › **ADD ACCESS RULES** › role **L1 researcher**, scope project `lab` › **SAVE RULE**.
+
+```bash
+export RUNAI_CLIENT_ID='<client id>' RUNAI_CLIENT_SECRET='<client secret>'
+kubectl -n runai-backend get secret runai-backend-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > /tmp/runai-ca.crt
+head -1 /tmp/runai-ca.crt
+kubectl cp /tmp/runai-ca.crt runai-lab/${POD#pod/}:/workspace/work/runai-ca.crt
+DOMAIN=$(kubectl -n runai-backend get cm runai-install-info -o jsonpath='{.data.domain}'); echo $DOMAIN
+kubectl -n runai-lab exec $POD -- python3 -c "import ssl, urllib.request as u; print(u.urlopen('https://$DOMAIN', context=ssl.create_default_context(cafile='/workspace/work/runai-ca.crt')).status)"
+kubectl -n runai-lab exec $POD -- env RUNAI_URL=https://$DOMAIN RUNAI_CLIENT_ID="$RUNAI_CLIENT_ID" RUNAI_CLIENT_SECRET="$RUNAI_CLIENT_SECRET" \
+  sh -c 'cd /workspace/work/notebooks && jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=2400 runapy-automation.ipynb --output qa-runapy-executed.ipynb'
+kubectl -n runai-lab exec $POD -- python3 -c '
+import json
+nb = json.load(open("/workspace/work/notebooks/qa-runapy-executed.ipynb"))
+for c in nb["cells"]:
+    for o in c.get("outputs", []):
+        t = "".join(o.get("text", "")) or o.get("ename", "")
+        if t and "pip" not in t.lower(): print(t.strip()[:600]); print("---")
+'
+kubectl -n runai-lab exec $POD -- ls /workspace/work/adapters
+```
+
+- Expect: `-----BEGIN CERTIFICATE-----`; reachability check prints `200`; nbconvert exits 0; output shows project `lab` with GPU quota 1, credential `hf-token`, data sources `launchpad-labs` and `lora-work` with a claim name, `Submitted training lora-train`, phases ending `Completed`, a base/LoRA table, and `Deleted training lora-train`; adapters `triage-lora` and `triage-lora-batch`.
+- During the run: `kubectl -n runai-lab get pods -o wide` shows the `lora-train` pod; Run:ai UI shows a Training next to the Workspace.
+
 ## 14. Stop and resume
 
 - UI: `lora-lab` › **STOP**.
@@ -178,7 +205,8 @@ kubectl -n runai-lab get pods
 
 ## 15. Clean up workload and assets
 
-- UI: **Workloads** › `lora-lab` › **DELETE**.
+- UI: **Workloads** › `lora-lab` › **DELETE** (and `lora-train` if still listed).
+- UI: **Access › Service accounts** › delete `lab-automation` (if step 13b ran).
 - UI: delete environment `pytorch-jupyter`, compute resource `l40s-1`, data sources `launchpad-labs` and `lora-work`, credential `hf-token`.
 
 ```bash

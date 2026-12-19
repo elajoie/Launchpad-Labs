@@ -88,7 +88,7 @@ cp -r "$(dirname "$(find /workspace/launchpad-labs -name lora-finetune.ipynb | h
 ls /workspace/work/notebooks /workspace/work/notebooks/data
 ```
 
-You see `lora-finetune.ipynb`, `make_dataset.py`, and `data/` with `triage-train.jsonl` (320 tickets) and `triage-eval.jsonl` (60 tickets).
+You see `lora-finetune.ipynb`, `runapy-automation.ipynb` (for the optional chapter), `make_dataset.py`, and `data/` with `triage-train.jsonl` (320 tickets) and `triage-eval.jsonl` (60 tickets).
 
 ## Fine-tune with LoRA
 
@@ -125,4 +125,4 @@ A workspace holds its GPU until you stop it. When you are done for now:
 2. Click **START**. Run:ai schedules it again, the image is already on the node, and the work volume comes back with the model cache, the notebook copy and the adapter.
 3. **CONNECT**, open **work › notebooks › lora-finetune.ipynb**, and run only section 9. It loads the base model from the cache and the adapter from the volume, without downloading or training again.
 
-**Checkpoint:** the notebook printed base and LoRA scores, the adapter is in `/workspace/work/adapters/triage-lora`, and it reloaded after a stop and start. Continue to [Clean up the environment](07-clean-up.md).
+**Checkpoint:** the notebook printed base and LoRA scores, the adapter is in `/workspace/work/adapters/triage-lora`, and it reloaded after a stop and start. Continue to [Optional: Automate with runapy](06b-runapy.md), or go straight to [Clean up the environment](07-clean-up.md).
