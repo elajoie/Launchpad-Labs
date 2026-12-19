@@ -1,12 +1,18 @@
-# Lab 2 QA runbook: NVIDIA Run:ai
+# Lab 2 QA runbook: NVIDIA Run:ai and LoRA fine-tuning
 
 Raw steps for QA. Run in order in the LaunchPad System Console. `UI:` lines are clicks in Rancher or the Run:ai UI. `Expect:` lines are the pass condition.
 
 ## 0. Preconditions
 
+```bash
+export HF_TOKEN_VALUE='hf_xxx'          # Hugging Face read token
+export LAB_BRANCH=lab2-runai             # Git revision for the data source; main after merge
+```
+
 - NGC API key entitled to Run:ai set in **SUSE AI Factory › Settings**.
 - Application Collection credentials set (Lab 1 QA steps 1–2 and 4).
 - Lab 1 workload removed, or a fresh reservation.
+- GPU driver 580 or later: `kubectl -n nvidia-gpu-operator exec ds/nvidia-driver-daemonset -- nvidia-smi --query-gpu=driver_version --format=csv` (or `nvidia-smi` on the host).
 
 ## 1. Platform checks
 
@@ -82,68 +88,113 @@ kubectl -n runai-backend get secret runai-backend-gen-tenants-manager \
 
 ## 8. Project
 
-- UI: create project `lab`, GPU quota `1`.
+- UI (Run:ai): **Organization › Projects › +NEW PROJECT** › scope: default department › name `lab` › **CREATE PROJECT & CONTINUE** › GPU quota `1` › over-quota on › save.
 
 ```bash
-kubectl get ns | grep runai-
+kubectl get ns runai-lab
 ```
 
 - Expect: namespace `runai-lab`.
 
-## 9. GPU job
+## 9. Credential
+
+- UI: **Workload manager › Credentials › +NEW CREDENTIAL › Generic secret** › scope project `lab` › name `hf-token` › **New secret** › Key(s) & value(s): `HF_TOKEN` = `$HF_TOKEN_VALUE` › **CREATE CREDENTIAL**.
 
 ```bash
-kubectl apply -f - <<'EOF'
-apiVersion: v1
-kind: Pod
-metadata:
-  name: gpu-check
-  namespace: runai-lab
-spec:
-  schedulerName: runai-scheduler
-  restartPolicy: Never
-  containers:
-  - name: cuda
-    image: nvcr.io/nvidia/cuda:12.4.1-base-ubuntu22.04
-    command: ["sh", "-c", "nvidia-smi && sleep 300"]
-    resources:
-      limits:
-        nvidia.com/gpu: 1
-EOF
-kubectl -n runai-lab get pod gpu-check -w
-kubectl -n runai-lab logs gpu-check
+kubectl -n runai-lab get secrets
 ```
 
-- Expect: pod `Running`; log shows one NVIDIA L40S.
-- UI: project `lab`. Expect: workload listed against the quota.
+- Expect: credential status created; a new Secret in `runai-lab`.
 
-## 10. Over-quota
+## 10. Data sources
+
+- UI: **Workload manager › Data sources › +NEW DATA SOURCE › Git** › scope `lab` › name `launchpad-labs` › Public › URL `https://github.com/elajoie/Launchpad-Labs.git` › revision `$LAB_BRANCH` › container path `/workspace/launchpad-labs` › **CREATE DATA SOURCE**.
+- UI: **+NEW DATA SOURCE › PVC** › scope `lab` › name `lora-work` › New PVC › storage class `nfs-client` › Read-write by one node › 20 GiB › File system › container path `/workspace/work` › **CREATE DATA SOURCE**.
 
 ```bash
-kubectl apply -f - <<'EOF'
-apiVersion: v1
-kind: Pod
-metadata:
-  name: gpu-check-2
-  namespace: runai-lab
-spec:
-  schedulerName: runai-scheduler
-  restartPolicy: Never
-  containers:
-  - name: cuda
-    image: nvcr.io/nvidia/cuda:12.4.1-base-ubuntu22.04
-    command: ["sh", "-c", "nvidia-smi && sleep 300"]
-    resources:
-      limits:
-        nvidia.com/gpu: 1
-EOF
-kubectl -n runai-lab get pods -o wide
-kubectl -n runai-lab delete pod gpu-check gpu-check-2 --ignore-not-found
+kubectl -n runai-lab get pvc
 ```
 
-- Expect: `gpu-check-2` Running on the second GPU while `gpu-check` runs (over quota); both visible in the Run:ai UI.
+- Expect: one PVC `Bound`, storage class `nfs-client`.
 
-## 11. Cleanup
+## 11. Environment and compute resource
+
+- UI: **Workload manager › Environments › +NEW ENVIRONMENT** › scope `lab` › name `pytorch-jupyter` › Custom image `nvcr.io/nvidia/pytorch:26.11-py3` › pull if not present › Standard › Workspace › tool Jupyter, External URL, Auto generate, port `8888` › command `jupyter` › arguments:
+
+```text
+lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root --ServerApp.base_url=/${RUNAI_PROJECT}/${RUNAI_JOB_NAME} --ServerApp.token='' --ServerApp.allow_origin='*' --ServerApp.root_dir=/workspace
+```
+
+- UI: env vars `HF_TOKEN` = Credentials › `hf-token` › key `HF_TOKEN`; `HF_HOME` = Custom › `/workspace/work/hf-cache` › UID/GID From the image › **CREATE ENVIRONMENT**.
+- UI: **Workload manager › Compute resources › +NEW COMPUTE RESOURCE** › scope `lab` › name `l40s-1` › 1 GPU device › CPU request 4 › memory request 16 GB › create.
+
+## 12. Workspace
+
+- UI: **Workload manager › Workloads › +NEW WORKLOAD › Workspace** › project `lab` › Start from scratch › name `lora-lab` › environment `pytorch-jupyter` › compute `l40s-1` › data sources `launchpad-labs`, `lora-work` › **CREATE WORKSPACE**.
+
+```bash
+kubectl -n runai-lab get pods -w
+POD=$(kubectl -n runai-lab get pods -o name | grep lora-lab | head -1); echo $POD
+kubectl -n runai-lab get $POD -o jsonpath='{.spec.schedulerName}{"\n"}'
+kubectl -n runai-lab exec $POD -- sh -c 'echo HF_TOKEN set: ${HF_TOKEN:+yes}; echo HF_HOME=$HF_HOME; nvidia-smi -L'
+kubectl -n runai-lab logs $POD | grep -i "is running at"
+kubectl -n runai-lab exec $POD -- sh -c 'find /workspace/launchpad-labs -name lora-finetune.ipynb'
+```
+
+- Expect: pod Running; scheduler `runai-scheduler`; `HF_TOKEN set: yes`; `HF_HOME=/workspace/work/hf-cache`; one L40S; Jupyter running; notebook found.
+- UI: workload `lora-lab` › **CONNECT › Jupyter**. Expect: JupyterLab at `https://<domain>/lab/lora-lab/`.
+
+## 13. Notebook
+
+```bash
+kubectl -n runai-lab exec $POD -- sh -c 'cp -r "$(dirname "$(find /workspace/launchpad-labs -name lora-finetune.ipynb | head -1)")" /workspace/work/notebooks && ls /workspace/work/notebooks/data'
+kubectl -n runai-lab exec $POD -- sh -c 'cd /workspace/work/notebooks && jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=1800 lora-finetune.ipynb --output qa-executed.ipynb'
+kubectl -n runai-lab exec $POD -- python3 -c '
+import json
+nb = json.load(open("/workspace/work/notebooks/qa-executed.ipynb"))
+for c in nb["cells"]:
+    for o in c.get("outputs", []):
+        t = "".join(o.get("text", ""))
+        if any(k in t for k in ("Base model,", "base  LoRA", "all three", "Trained in", "Peak GPU", "MiB  adapter", "trainable params")):
+            print(t.strip()[:800]); print("---")
+'
+kubectl -n runai-lab exec $POD -- ls -la /workspace/work/adapters/triage-lora
+```
+
+- Expect: `triage-train.jsonl`, `triage-eval.jsonl`; nbconvert exits 0; scores table printed with LoRA `all three` well above base; `adapter_model.safetensors` present (tens of MiB).
+- UI (optional): open `work/notebooks/lora-finetune.ipynb` in JupyterLab and run cells interactively.
+
+## 14. Stop and resume
+
+- UI: `lora-lab` › **STOP**.
+
+```bash
+kubectl -n runai-lab get pods
+```
+
+- Expect: no `lora-lab` pod.
+- UI: `lora-lab` › **START** › **CONNECT** › open `work/notebooks/lora-finetune.ipynb` › run section 9 only.
+- Expect: section 9 prints one line of JSON without downloading the model again; adapter still in `/workspace/work/adapters/triage-lora`.
+
+## 15. Clean up workload and assets
+
+- UI: **Workloads** › `lora-lab` › **DELETE**.
+- UI: delete environment `pytorch-jupyter`, compute resource `l40s-1`, data sources `launchpad-labs` and `lora-work`, credential `hf-token`.
+
+```bash
+kubectl -n runai-lab get pods,secrets,pvc
+kubectl -n runai-lab delete pvc --all
+```
+
+- UI: **Organization › Projects** › delete `lab`.
+
+```bash
+kubectl get ns runai-lab
+```
+
+- Expect: no `lora-lab` pod, no `hf-token` Secret, no PVC; namespace gone (delete it if it remains).
+
+## 16. Remove Run:ai
 
 - UI: **SUSE AI Factory › Workloads** › delete the NVIDIA RunAI workload.
 

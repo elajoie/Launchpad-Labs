@@ -41,7 +41,7 @@ Preflight writes its findings to the `runai-preflight-result` ConfigMap. While a
 kubectl -n runai-backend describe pod -l app.kubernetes.io/name=runai-preflight | tail -20
 ```
 
-Fix what it reports; Chapter 4 lists common findings. Once preflight passes, the control plane installs. Its pods pull large images from `nvcr.io` and run database migrations, so allow 10–20 minutes.
+Fix what it reports; Chapter 7 lists common findings. Once preflight passes, the control plane installs. Its pods pull large images from `nvcr.io` and run database migrations, so allow 10–20 minutes.
 
 ## Watch registration
 
@@ -58,4 +58,4 @@ kubectl -n runai-backend get cm runai-install-info -o yaml | grep -E 'domain|clu
 kubectl -n runai get pods -w
 ```
 
-**Checkpoint:** all pods in `runai-backend` and `runai` are Running or Completed, the workload shows **Active** on **SUSE AI Factory › Workloads**, and `runai-install-info` shows the domain with no error. Continue to [Run a GPU workload](03-use.md).
+**Checkpoint:** all pods in `runai-backend` and `runai` are Running or Completed, the workload shows **Active** on **SUSE AI Factory › Workloads**, and `runai-install-info` shows the domain with no error. Continue to [Project](03-project.md).

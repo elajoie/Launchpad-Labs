@@ -1,27 +1,33 @@
-# Run GPU Workloads with NVIDIA Run:ai through SUSE AI Factory with NVIDIA
+# Fine-tune a Model with LoRA on NVIDIA Run:ai through SUSE AI Factory with NVIDIA
 
-Install NVIDIA Run:ai, NVIDIA's GPU orchestration and scheduling platform, on your LaunchPad server with one click. SUSE AI Factory with NVIDIA 2.5.0 ships a prebuilt **NVIDIA RunAI** blueprint that installs the Run:ai control plane, the Run:ai cluster and their prerequisites in the right order. You will check the server against Run:ai's requirements, install the blueprint, log in, and schedule a GPU workload through Run:ai.
+Install NVIDIA Run:ai, NVIDIA's GPU orchestration and scheduling platform, on your LaunchPad server with one click, then use it the way a data science team would: get a GPU from a project quota, keep secrets and data in reusable Run:ai assets, and fine-tune a language model with LoRA in a JupyterLab workspace.
 
-Allow about 60–90 minutes, most of it waiting for images. You should be comfortable with Kubernetes and `kubectl`. LaunchPad has installed the platform; Run:ai is yours to install, configure and evaluate.
+SUSE AI Factory with NVIDIA 2.5.0 ships a prebuilt **NVIDIA RunAI** blueprint that installs the Run:ai control plane, the Run:ai cluster and their prerequisites in the right order. After the install, you follow Run:ai's five steps to run a workload:
+
+![Project, Credential, Data Source, Create and run an interactive workload, Clean up the environment](assets/workload-steps.png)
+
+Allow about 90–120 minutes, most of it waiting for images. You should be comfortable with Kubernetes and `kubectl`; no machine learning experience is needed, because the notebook explains each step. LaunchPad has installed the platform; Run:ai is yours to install, configure and evaluate.
 
 ## At a glance
 
 | Item | Value |
 | --- | --- |
-| Duration | 60–90 minutes |
+| Duration | 90–120 minutes |
 | Level | Intermediate (Kubernetes, `kubectl`, Rancher UI) |
 | Environment | NVIDIA LaunchPad: SLES 16.1, single RKE2 node, 2 × NVIDIA L40S 48 GB |
 | Platform | SUSE AI Factory with NVIDIA 2.5.0 (operator 2.5.0 or later), Rancher Prime, NVIDIA GPU Operator |
 | Software | NVIDIA Run:ai 2.26 (`control-plane` and `runai-cluster` charts 2.26.50), installed by the bundled **NVIDIA RunAI 1.0.0** blueprint |
-| You need | An NVIDIA NGC API key **entitled to Run:ai** (its charts and images are gated), and SUSE Application Collection access |
+| Workload | JupyterLab on the NGC PyTorch container `nvcr.io/nvidia/pytorch:26.11-py3`, LoRA fine-tuning of Qwen2.5-1.5B-Instruct with Hugging Face Transformers and PEFT |
+| You need | An NVIDIA NGC API key **entitled to Run:ai** (its charts and images are gated), SUSE Application Collection access, and a Hugging Face access token (read) |
 
 ## Learning objectives
 
-1. Explain what the NVIDIA RunAI blueprint installs and in which order, using `dependsOn`.
-2. Fit a prebuilt blueprint to an existing cluster by unticking components it already has.
-3. Read Run:ai's preflight results and fix what they report.
-4. Log in to Run:ai, confirm the cluster is Connected, and create a project with a GPU quota.
-5. Schedule a GPU workload with the Run:ai scheduler.
+1. Install Run:ai from a prebuilt blueprint, fitted to a cluster that already has some of its prerequisites.
+2. Create a Run:ai **project** with a GPU quota.
+3. Store a secret as a Run:ai **credential** and inject it into a workload as an environment variable.
+4. Attach code from **Git** and persistent storage from a **PVC** as Run:ai data sources.
+5. Create and run an interactive **workspace** with JupyterLab, and fine-tune a model with LoRA on the GPU Run:ai allocated.
+6. Clean up workloads and assets, and remove Run:ai.
 
 ## Lab steps
 
@@ -29,8 +35,11 @@ Allow about 60–90 minutes, most of it waiting for images. You should be comfor
 | --- | --- |
 | [1. Plan and verify](01-plan.md) | Check hardware, storage, ingress, existing components and credentials against Run:ai's requirements. |
 | [2. Install Run:ai](02-deploy.md) | Install the NVIDIA RunAI blueprint, follow the ordered rollout, and pass preflight. |
-| [3. Run a GPU workload](03-use.md) | Log in, confirm the cluster is Connected, create a project and run a GPU job. |
-| [4. Operate and clean up](04-operate.md) | Diagnose common problems, uninstall, and start clean. |
+| [3. Project](03-project.md) | Log in, confirm the cluster is Connected, and create project `lab` with a GPU quota of 1. |
+| [4. Credential](04-credential.md) | Store your Hugging Face token as a Run:ai credential. |
+| [5. Data source](05-data-source.md) | Add the lab's Git repository and a persistent work volume. |
+| [6. Create and run an interactive workload](06-workspace.md) | Start a JupyterLab workspace on one GPU and fine-tune a model with LoRA. |
+| [7. Clean up the environment](07-clean-up.md) | Delete the workspace and its assets, diagnose problems, and remove Run:ai. |
 
 **GPUs and Lab 1.** Run:ai schedules the server's GPUs. If [Lab 1](../lab1-token-factory/overview.md) still holds both GPUs on this reservation, delete its workload first, or use a fresh reservation.
 

@@ -2,7 +2,7 @@
 
 <div class="cover-kicker">NVIDIA accelerated infrastructure</div>
 <h1>Welcome to NVIDIA LaunchPad Labs</h1>
-<h2>Run GPU Workloads with NVIDIA Run:ai through SUSE AI Factory with NVIDIA</h2>
+<h2>Fine-tune a Model with LoRA on NVIDIA Run:ai through SUSE AI Factory with NVIDIA</h2>
 </div>
 
 <div class="cover-sections">

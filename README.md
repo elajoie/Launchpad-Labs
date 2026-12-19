@@ -5,7 +5,7 @@ Hands-on NVIDIA LaunchPad labs for **SUSE AI Factory with NVIDIA 2.5.0**. Each l
 | Lab | Folder | What you build |
 | --- | --- | --- |
 | 1 | [`lab1-token-factory`](lab1-token-factory/) | A private token factory: NVIDIA Dynamo disaggregated serving behind a LiteLLM gateway with virtual keys, team budgets, rate limits and per-token metering, deployed as one custom blueprint ordered with `dependsOn` |
-| 2 | [`lab2-runai`](lab2-runai/) | NVIDIA Run:ai 2.26 installed with the bundled NVIDIA RunAI blueprint, fitted to an existing cluster, with a GPU job scheduled against a project quota |
+| 2 | [`lab2-runai`](lab2-runai/) | NVIDIA Run:ai 2.26 installed with the bundled NVIDIA RunAI blueprint, then a project, credential, Git and PVC data sources, and a JupyterLab workspace that fine-tunes a model with LoRA |
 
 ## Environment
 
