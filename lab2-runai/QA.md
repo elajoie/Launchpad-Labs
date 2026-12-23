@@ -6,7 +6,7 @@ Raw steps for QA. Run in order in the LaunchPad System Console. `UI:` lines are 
 
 ```bash
 export HF_TOKEN_VALUE='hf_xxx'          # Hugging Face read token
-export LAB_BRANCH=lab2-runai             # Git revision for the data source; main after merge
+export LAB_BRANCH=main             # Git revision for the data source; set a branch name to test unmerged changes
 ```
 
 - NGC API key entitled to Run:ai set in **SUSE AI Factory › Settings**.

@@ -8,7 +8,7 @@ Raw steps for QA. Run in order in the LaunchPad System Console. `UI:` lines are 
 export HF_TOKEN_VALUE='hf_xxxxxxxxxxxxxxxxxxxxxxxx'
 export UI_PASSWORD_VALUE='<choose-a-strong-password>'
 export HOST='<id>-in-k8s-litellm.apps.launchpad.nvidia.com'
-export LAB_BRANCH=lab2-runai     # branch under test; main after merge
+export LAB_BRANCH=main     # branch under test
 ```
 
 ## 1. Rancher first login
