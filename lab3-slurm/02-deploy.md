@@ -21,9 +21,11 @@ command -v git >/dev/null || sudo zypper --non-interactive install git-core
 [ -d ~/launchpad-labs ] || git clone https://github.com/elajoie/Launchpad-Labs.git ~/launchpad-labs
 git -C ~/launchpad-labs pull --ff-only
 git -C ~/launchpad-labs rev-parse --short HEAD
-cp -r ~/launchpad-labs/lab3-slurm ~/lab3      # your working copy
-cd ~/lab3 && ls blueprints jobs
+rm -rf ~/lab3 && cp -r ~/launchpad-labs/lab3-slurm ~/lab3      # a fresh working copy
+cd ~/lab3 && ls configure.sh blueprints jobs
 ```
+
+The working copy is replaced each time: `cp -r` into an existing `~/lab3` would put the new files in `~/lab3/lab3-slurm` and leave the old ones in place. Copy any of your own changes out of `~/lab3` first.
 
 ## Size the cluster
 
