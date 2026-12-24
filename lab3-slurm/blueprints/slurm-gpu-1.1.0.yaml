@@ -1,0 +1,183 @@
+# =============================================================================
+# Slurm on Kubernetes (2 GPU) – SUSE AI Factory with NVIDIA 2.5.x blueprint
+# =============================================================================
+# CRD: blueprints.ai-factory.suse.com (kind: Blueprint, cluster-scoped)
+# Requires SUSE AI Factory operator 2.5.0 or later (dependsOn).
+#
+# One blueprint, two components from SUSE Application Collection, deployed in
+# dependency order by Fleet:
+#
+#   1. slurm-operator  -> Slinky operator, webhook and CRDs, namespace slinky
+#   2. slurm           -> one Slurm cluster, namespace slurm
+#                         dependsOn: slurm-operator (its CRDs and webhook)
+#
+# LaunchPad sizing: one Kubernetes node with 2 x L40S 48 GB.
+#   NodeSet "l40s": 2 slurmd pods, 1 GPU each -> 2 Slurm nodes, l40s-0 and
+#   l40s-1, in partition "l40s". oversubscribeNode lets both pods share the one
+#   Kubernetes node; on a real cluster leave it off so each Slurm node gets
+#   its own server.
+#
+# 1.1.0 adds NodeSet "cpu": 2 slurmd pods with 2 CPUs and 4 GiB each and no GPU,
+#   Slurm nodes cpu-0 and cpu-1 in partition "cpu". The GPU NodeSet is unchanged,
+#   so running GPU jobs keep running through the upgrade.
+#
+# PREREQUISITES (before installing):
+#   * cert-manager (the operator's webhook certificate)
+#   * Application Collection credentials in AI Factory Settings (SUSE AI
+#     subscription for slurm-operator; Prime for slurm)
+#   * StorageClass nfs-client
+#   * Namespace slurm allowed to run privileged pods (slurmd is privileged)
+# =============================================================================
+apiVersion: ai-factory.suse.com/v1alpha1
+kind: Blueprint
+metadata:
+  name: slurm-gpu-1-1-0
+  labels:
+    ai-factory.suse.com/blueprint-name: slurm-gpu
+    ai-factory.suse.com/blueprint-version: 1.1.0
+spec:
+  displayName: Slurm on Kubernetes (2 GPU)
+  source: Custom
+  version: 1.1.0
+  description: |-
+    A Slurm cluster on Kubernetes with SchedMD Slinky from SUSE Application
+    Collection: slurmctld, slurmrestd, a login pod, and one GPU NodeSet with two
+    single-GPU Slurm nodes, plus a shared /shared volume for software and job
+    output. Version 1.1.0: adds NodeSet "cpu", two CPU-only Slurm nodes in
+    partition cpu, next to the GPU partition l40s.
+    Requires SUSE AI Factory operator 2.5.0 or later and cert-manager.
+
+    PREREQUISITE — let the namespace run privileged pods before installing:
+
+      kubectl create namespace slurm
+      kubectl label namespace slurm pod-security.kubernetes.io/enforce=privileged
+  components:
+
+    # =========================================================================
+    # COMPONENT 1: the Slinky operator. It turns Controller, NodeSet, LoginSet
+    # and RestApi resources into Slurm pods. The chart ships its CRDs as a
+    # subchart that is off by default; turn it on so one release owns both.
+    # =========================================================================
+    - chartName: slurm-operator
+      chartRepo: application-collection
+      chartVersion: 1.3.0
+      targetNamespace: slinky
+      releaseName: slurm-operator
+      values:
+        crds:
+          enabled: true
+        certManager:
+          enabled: true          # webhook certificate from the existing cert-manager
+
+    # =========================================================================
+    # COMPONENT 2: the Slurm cluster. Waits for the operator, so its CRDs and
+    # validating webhook exist before the chart creates Slurm resources.
+    # =========================================================================
+    - chartName: slurm
+      chartRepo: application-collection
+      chartVersion: 1.3.0
+      targetNamespace: slurm
+      releaseName: slurm
+      dependsOn:
+        - slurm-operator
+      values:
+        clusterName: lab
+
+        # slurmctld keeps its state on a small volume; HA stays off on one node.
+        controller:
+          persistence:
+            storageClassName: nfs-client
+          extraConfMap:
+            GresTypes:
+              - gpu
+
+        # One login pod: sackd plus the Slurm client commands. LaunchPad has
+        # no load balancer, so keep the Service internal; you use kubectl exec.
+        loginsets:
+          lab:
+            enabled: true
+            login:
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+            podSpec:
+              volumes:
+                - name: shared
+                  persistentVolumeClaim:
+                    claimName: slurm-shared
+            service:
+              spec:
+                type: ClusterIP
+
+        # Two Slurm nodes, one L40S each. Slurm reads CPUs and memory from the
+        # pod limits and the GPU count from Gres. Without a gres.conf the GPU is
+        # a counted resource: each pod only sees the one GPU Kubernetes gave it.
+        nodesets:
+          l40s:
+            enabled: true
+            replicas: 2
+            oversubscribeNode: true
+            slurmd:
+              resources:
+                limits:
+                  nvidia.com/gpu: 1
+                  cpu: "6"
+                  memory: 24Gi
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+            extraConfMap:
+              Gres:
+                - gpu:1
+            partition:
+              enabled: true
+              configMap:
+                Default: "YES"
+                State: UP
+                MaxTime: UNLIMITED
+            podSpec:
+              volumes:
+                - name: shared
+                  persistentVolumeClaim:
+                    claimName: slurm-shared
+
+          # 1.1.0: CPU-only nodes for pre- and post-processing, so those jobs
+          # don't hold a GPU node. Not the default partition: ask for -p cpu.
+          cpu:
+            enabled: true
+            replicas: 2
+            oversubscribeNode: true
+            slurmd:
+              resources:
+                limits:
+                  cpu: "2"
+                  memory: 4Gi
+              volumeMounts:
+                - name: shared
+                  mountPath: /shared
+            partition:
+              enabled: true
+              configMap:
+                Default: "NO"
+                State: UP
+                MaxTime: UNLIMITED
+            podSpec:
+              volumes:
+                - name: shared
+                  persistentVolumeClaim:
+                    claimName: slurm-shared
+
+        # The shared file system every Slurm node and the login pod mount at
+        # /shared: the Python environment, the model cache and job output.
+        # Part of this release, so deleting the workload deletes it.
+        extraObjects:
+          - apiVersion: v1
+            kind: PersistentVolumeClaim
+            metadata:
+              name: slurm-shared
+            spec:
+              accessModes: ["ReadWriteMany"]
+              storageClassName: nfs-client
+              resources:
+                requests:
+                  storage: 100Gi

@@ -1,0 +1,125 @@
+# 5. Operate
+
+Running Slurm on Kubernetes means two control loops work together: Slurm decides which jobs run on which nodes, and Kubernetes, through the Slinky operator, decides which nodes exist. This chapter exercises both, then upgrades the cluster through its blueprint.
+
+## Drain a node for maintenance
+
+A Slurm administrator takes a node out of service by **draining** it: running jobs finish, but no new ones start there. In the login pod:
+
+```bash
+scontrol update nodename=l40s-1 state=drain reason="lab maintenance"
+sinfo
+```
+
+```
+PARTITION AVAIL  TIMELIMIT  NODES  STATE NODELIST
+l40s*        up   infinite      1  drain l40s-1
+l40s*        up   infinite      1   idle l40s-0
+```
+
+Submit two one-GPU jobs. Only one runs; the other waits until the drained node returns:
+
+```bash
+for i in 1 2; do sbatch --job-name=drain$i --gres=gpu:1 --output=/shared/jobs/logs/%x-%j.out --wrap "sleep 60"; done
+squeue
+scontrol update nodename=l40s-1 state=resume
+squeue                                  # the second job starts on l40s-1
+```
+
+## Scale a NodeSet: give a GPU back to Kubernetes
+
+The number of Slurm nodes is the NodeSet's replica count. Scale it down and one `slurmd` pod goes away, releasing its GPU to Kubernetes. In the System Console:
+
+```bash
+kubectl -n slurm get nodesets
+kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=1
+kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w      # l40s-1 terminates; Ctrl+C
+kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
+```
+
+Before the pod stops, the operator marks its Slurm node down and drains it, so Slurm stops sending it work. While jobs run on a node, a PodDisruptionBudget (`workloadDisruptionProtection`) keeps Kubernetes from evicting it. In the login pod, `sinfo` now shows `l40s-1` as down: Slurm keeps the record, and the node returns when the pod does.
+
+Scale back up:
+
+```bash
+kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=2
+kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w      # Ctrl+C when both are Running
+```
+
+In the login pod, `sinfo` shows both nodes `idle` again. If `l40s-1` stays drained with reason `slurm-operator: Pod is terminating`, resume it with `scontrol update nodename=l40s-1 state=resume`.
+
+The blueprint still says 2 replicas, and a later change to the workload sets that number again. For a lasting change, publish a new blueprint version, as you do below. With an autoscaler such as KEDA, the operator can also scale NodeSets from the length of the Slurm queue.
+
+## Use the Slurm REST API
+
+`slurmrestd` exposes Slurm over HTTP, for portals, pipelines and schedulers that submit work programmatically. It authenticates each request with a JSON Web Token that `scontrol token` issues for the calling user. In the login pod:
+
+```bash
+export $(scontrol token lifespan=900)          # sets SLURM_JWT for 15 minutes
+API=http://slurm-restapi.slurm:6820/slurm/v0.0.45
+curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" $API/ping/ | grep -E '"hostname"|"pinged"|"mode"'
+curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" $API/nodes/ | grep -E '"name"|"state"' | paste - - | head
+```
+
+Submit a job over the API:
+
+```bash
+curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" -H "Content-Type: application/json" \
+  -X POST $API/job/submit -d '{
+    "job": {
+      "name": "rest-hello",
+      "partition": "l40s",
+      "current_working_directory": "/shared/jobs",
+      "standard_output": "/shared/jobs/logs/rest-hello-%j.out",
+      "environment": ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
+      "nodes": "2",
+      "tasks": 2
+    },
+    "script": "#!/bin/bash\nsrun hostname\n"
+  }' | grep -E '"job_id"|"error"'
+squeue
+cat /shared/jobs/logs/rest-hello-*.out
+```
+
+The token is all it takes to submit jobs as that user, so treat it like a password. Production clusters connect the login pods to an identity provider through SSSD, so tokens belong to real users rather than `root`.
+
+## Upgrade the blueprint: add a CPU partition
+
+Pre- and post-processing don't need a GPU, but on this cluster every job takes a GPU node. Version 1.1.0 of the blueprint adds a second NodeSet, `cpu`: two Slurm nodes with 2 CPUs and 4 GiB each and no GPU, in a partition `cpu` that jobs must ask for. The GPU NodeSet is unchanged. Compare the versions:
+
+```bash
+cd ~/lab3
+diff blueprints/slurm-gpu-1.0.0.yaml blueprints/slurm-gpu-1.1.0.yaml
+kubectl apply -f blueprints/slurm-gpu-1.1.0.yaml
+kubectl get blueprints.ai-factory.suse.com | grep slurm
+```
+
+Blueprints are immutable per version, so 1.1.0 is a new Blueprint next to 1.0.0. Upgrade the running workload in **SUSE AI Factory › Workloads**: select the Slurm workload and upgrade it to **1.1.0**. Or from the System Console:
+
+```bash
+kubectl get aiworkloads.ai-factory.suse.com -A \
+  -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,BLUEPRINT:.spec.source.blueprint.name,VERSION:.spec.source.blueprint.version
+export WL_NS=<namespace> WL=<name>      # the slurm-gpu row
+kubectl -n $WL_NS patch aiworkloads.ai-factory.suse.com $WL --type merge \
+  -p '{"spec":{"source":{"blueprint":{"version":"1.1.0"}}}}'
+kubectl -n slurm get nodesets
+kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w      # cpu-0 and cpu-1 appear; Ctrl+C
+```
+
+In the login pod:
+
+```bash
+sinfo
+srun --partition=cpu --nodes=2 hostname
+srun --partition=cpu /shared/venv/bin/python -c 'import torch; print("CUDA available:", torch.cuda.is_available())'
+```
+
+```
+PARTITION AVAIL  TIMELIMIT  NODES  STATE NODELIST
+l40s*        up   infinite      2   idle l40s-[0-1]
+cpu          up   infinite      2   idle cpu-[0-1]
+```
+
+The CPU nodes share `/shared`, so they run the same Python environment, without a GPU. GPU jobs that were running during the upgrade keep running, because the `l40s` NodeSet did not change.
+
+**Checkpoint:** you drained and resumed a node, scaled the GPU NodeSet down and up, submitted a job through the REST API, and `sinfo` shows partitions `l40s` and `cpu`. Continue to [Clean up](06-clean-up.md).

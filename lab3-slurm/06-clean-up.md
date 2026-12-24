@@ -1,0 +1,72 @@
+# 6. Clean up
+
+## Keep your results (optional)
+
+Deleting the workload deletes `slurm-shared`, with the Python environment, the model cache and your adapters. To keep the adapters, copy them out first. In the System Console:
+
+```bash
+LOGIN=$(kubectl -n slurm get pods -o name | grep slurm-login | head -1)
+kubectl -n slurm exec $LOGIN -- tar -C /shared -czf - runs jobs/logs > lab3-results.tgz
+ls -lh lab3-results.tgz
+```
+
+## Delete the workload
+
+Cancel anything still queued, in the login pod: `scancel --user=root`. Then open **SUSE AI Factory › Workloads**, select the Slurm workload and delete it. Fleet removes the Slurm cluster, then the operator and its CRDs.
+
+```bash
+kubectl -n slurm get pods,pvc
+kubectl -n slinky get pods
+kubectl get crd | grep slinky.slurm.net
+```
+
+Remove what the workload does not own: the controller's state claim, created by the operator, and the `slurm` namespace you created:
+
+```bash
+kubectl -n slurm delete pvc --all
+kubectl delete namespace slurm
+kubectl delete namespace slinky --ignore-not-found
+```
+
+Optionally remove the blueprints too:
+
+```bash
+kubectl delete blueprints.ai-factory.suse.com slurm-gpu-1-0-0 slurm-gpu-1-1-0 --ignore-not-found
+```
+
+**Checkpoint:** no pods, claims or CRDs from this lab remain, and both GPUs are free:
+
+```bash
+kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
+```
+
+## Diagnose the failing layer
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Install waits at `slurm-operator`; the AIWorkload reports a chart error | Application Collection credentials missing, or the account lacks the SUSE AI subscription | Check the operator's credentials (chapter 1) and `helm show chart oci://dp.apps.rancher.io/charts/slurm-operator --version 1.3.0` |
+| Slurm pods show `ImagePullBackOff` | They started before AI Factory added its pull secret to the namespace's ServiceAccounts, or the account lacks Prime for the Slurm images | `kubectl -n slurm get sa default -o jsonpath='{.imagePullSecrets}'`; then delete the failing pods, and the operator recreates them with the secret |
+| `slurm` chart fails: `no matches for kind "Controller"` or a webhook connection error | The cluster chart started before the operator's CRDs or webhook were ready | Check `kubectl -n slinky get pods` and `kubectl get crd \| grep slinky`; the bundle retries on its own |
+| Pods rejected: `violates PodSecurity "baseline:latest": privileged` | Namespace `slurm` not labeled before the install | `kubectl label namespace slurm pod-security.kubernetes.io/enforce=privileged`; the operator keeps retrying and the pods start |
+| `slurm-worker-l40s-1` stays `Pending` with `didn't match pod anti-affinity rules` | `oversubscribeNode` is off, so both Slurm nodes need separate Kubernetes nodes | Use the blueprint from this repository, which sets `oversubscribeNode: true` |
+| `slurm-worker-l40s-*` `Pending` with `Insufficient nvidia.com/gpu` | Another workload, such as Lab 1 or Lab 2, holds the GPUs | Delete it; chapter 1 shows what holds GPUs |
+| Login pod `Pending` or its Service stuck `<pending>` | The chart's default `LoadBalancer` Service | The blueprint sets `ClusterIP`; use `kubectl exec` |
+| Claim `slurm-shared` `Pending` | `nfs-client` missing or not `ReadWriteMany` | `kubectl get storageclass nfs-client`; `kubectl -n slurm describe pvc slurm-shared` |
+| `sinfo` shows nodes `down` or `unk` | `slurmd` pods not Running, or not registered yet | `kubectl -n slurm logs slurm-worker-l40s-0 -c slurmd --tail=50` |
+| Jobs stay `PD` with reason `ReqNodeNotAvail` or `Resources` | Nodes drained or busy | `sinfo -R` shows why; `scontrol update nodename=<node> state=resume` |
+| `srun --gres=gpu:1` fails with `Invalid generic resource (gres) specification` | `GresTypes` or the NodeSet's `Gres` missing | Check `scontrol show config \| grep GresTypes` and `scontrol show node l40s-0 \| grep Gres` |
+| Setup job fails at `curl` or `tar` | Not in the `slurmd` image, or no egress to `github.com` | Check egress; as a fallback, run the same steps in the login pod |
+| Setup job fails downloading PyTorch | No egress to `download.pytorch.org` or `pypi.org`, or the shared volume is full | Check egress and `df -h /shared`; rerun, uv resumes from its cache |
+| `torch.cuda.is_available()` is `False` on an `l40s` node | The job ran without `--gres=gpu:1`, or the driver is older than 570 for CUDA 12.8 | Ask for the GPU; check `nvidia-smi` on the host |
+| Two-node job hangs at the start, or `NCCL WARN … Connection refused` | The rendezvous port or the pod network between the two pods is blocked, for example by a NetworkPolicy | Check `kubectl -n slurm get networkpolicy`; rerun with `NCCL_DEBUG=INFO` in `train-ddp.sbatch` |
+| `RESULT` appears twice in one log | The processes didn't form one job | Use the `train_lora_ddp.py` from this repository, which starts the process group itself |
+| REST calls return `401` or `Authentication failure` | Missing or expired token | Run `export $(scontrol token lifespan=900)` again |
+| REST calls return `404` | Wrong API version | `curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" http://slurm-restapi.slurm:6820/openapi/v3 \| grep -o '/slurm/v0\.0\.[0-9]*/ping' \| sort -u` lists the versions |
+| Namespace `slurm` stuck `Terminating` | Slurm resources kept their finalizers after the operator was removed | `kubectl -n slurm get controllers,nodesets,loginsets,restapis -o name \| xargs -r kubectl -n slurm patch --type merge -p '{"metadata":{"finalizers":null}}'` |
+
+## References
+
+- [Slinky slurm-operator documentation](https://slinky.schedmd.com/) and its [installation guide](https://slinky.schedmd.com/slurm-operator/v1.0.3/installation.html)
+- [SUSE Application Collection: Slurm Operator](https://apps.rancher.io/applications/slurm-operator) and [Slurm Cluster](https://apps.rancher.io/applications/slurm)
+- [Slurm documentation](https://slurm.schedmd.com/documentation.html): `sbatch`, `srun`, GRES, the REST API
+- [NVIDIA: Running large-scale GPU workloads on Kubernetes with Slurm](https://developer.nvidia.com/blog/running-large-scale-gpu-workloads-on-kubernetes-with-slurm/)
