@@ -1,5 +1,5 @@
 # =============================================================================
-# Slurm on Kubernetes (2 GPU) – SUSE AI Factory with NVIDIA 2.5.x blueprint
+# Slurm on Kubernetes (GPU) – SUSE AI Factory with NVIDIA 2.5.x blueprint
 # =============================================================================
 # CRD: blueprints.ai-factory.suse.com (kind: Blueprint, cluster-scoped)
 # Requires SUSE AI Factory operator 2.5.0 or later (dependsOn).
@@ -13,7 +13,8 @@
 #
 # LaunchPad sizing: one Kubernetes node with 2 x L40S 48 GB.
 #   NodeSet "l40s": 2 slurmd pods, 1 GPU each -> 2 Slurm nodes, l40s-0 and
-#   l40s-1, in partition "l40s". oversubscribeNode lets both pods share the one
+#   l40s-1, in partition "l40s". The lines marked "lab-size" are set by
+#   ../configure.sh: e.g. ./configure.sh 1 1 for a single-GPU QA run. oversubscribeNode lets both pods share the one
 #   Kubernetes node; on a real cluster leave it off so each Slurm node gets
 #   its own server.
 #
@@ -32,13 +33,13 @@ metadata:
     ai-factory.suse.com/blueprint-name: slurm-gpu
     ai-factory.suse.com/blueprint-version: 1.0.0
 spec:
-  displayName: Slurm on Kubernetes (2 GPU)
+  displayName: Slurm on Kubernetes (GPU)
   source: Custom
   version: 1.0.0
   description: |-
     A Slurm cluster on Kubernetes with SchedMD Slinky from SUSE Application
-    Collection: slurmctld, slurmrestd, a login pod, and one GPU NodeSet with two
-    single-GPU Slurm nodes, plus a shared /shared volume for software and job
+    Collection: slurmctld, slurmrestd, a login pod, and one GPU NodeSet (two
+    single-GPU Slurm nodes by default; see configure.sh), plus a shared /shared volume for software and job
     output. Version 1.0.0: partition l40s.
     Requires SUSE AI Factory operator 2.5.0 or later and cert-manager.
 
@@ -110,20 +111,20 @@ spec:
         nodesets:
           l40s:
             enabled: true
-            replicas: 2
+            replicas: 2                 # lab-size: WORKERS
             oversubscribeNode: true
             slurmd:
               resources:
                 limits:
-                  nvidia.com/gpu: 1
-                  cpu: "6"
-                  memory: 24Gi
+                  nvidia.com/gpu: 1   # lab-size: GPUS_PER_WORKER
+                  cpu: "6"            # lab-size: CPUS_PER_WORKER
+                  memory: 24Gi        # lab-size: MEMORY_PER_WORKER
               volumeMounts:
                 - name: shared
                   mountPath: /shared
             extraConfMap:
               Gres:
-                - gpu:1
+                - gpu:1                 # lab-size: GPUS_PER_WORKER
             partition:
               enabled: true
               configMap:

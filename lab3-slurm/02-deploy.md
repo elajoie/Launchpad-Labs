@@ -25,6 +25,24 @@ cp -r ~/launchpad-labs/lab3-slurm ~/lab3      # your working copy
 cd ~/lab3 && ls blueprints jobs
 ```
 
+## Size the cluster
+
+`configure.sh` sets how many workers (Slurm nodes) the GPU NodeSet has and how many GPUs each one gets. It edits the lines marked `lab-size` in both blueprint versions and writes `jobs/cluster.env`, which the job scripts and the commands in later chapters read. Run it before you apply the blueprint:
+
+```bash
+cd ~/lab3
+./configure.sh 2 1        # WORKERS GPUS_PER_WORKER
+cat jobs/cluster.env
+```
+
+| Size | Command | Use it for |
+| --- | --- | --- |
+| 2 workers × 1 GPU | `./configure.sh 2 1` | The default: a two-node Slurm cluster, multi-node jobs. This guide's example output uses it |
+| 1 worker × 1 GPU | `./configure.sh 1 1` | A single GPU, for example a quick test or when the other GPU is busy. Multi-node training and draining a node don't apply |
+| 1 worker × 2 GPUs | `./configure.sh 1 2` | One Slurm node with both GPUs: multi-GPU training on one node |
+
+Each worker gets 6 CPUs and 24 GiB of memory per GPU; add two more arguments to change that, for example `./configure.sh 2 1 4 16`. When `kubectl` works, the script refuses sizes the cluster can't schedule. Run it again to change the size; it always rewrites the same lines.
+
 ## Review the blueprint
 
 Open `blueprints/slurm-gpu-1.0.0.yaml`. It has two components, both from SUSE Application Collection (`chartRepo: application-collection`):
@@ -37,7 +55,7 @@ Open `blueprints/slurm-gpu-1.0.0.yaml`. It has two components, both from SUSE Ap
 The `slurm` values define the cluster:
 
 - **`controller`**: state on `nfs-client`, and `GresTypes: gpu` so Slurm tracks GPUs.
-- **`nodesets.l40s`**: 2 replicas; each `slurmd` container is limited to 1 GPU, 6 CPUs and 24 GiB, which Slurm reads as the node's size; `Gres: gpu:1`; a partition named `l40s`, the default; `oversubscribeNode: true` for the single server.
+- **`nodesets.l40s`**: `replicas` workers; each `slurmd` container is limited to its GPUs, CPUs and memory, which Slurm reads as the node's size, and `Gres` matches the GPU count. These are the `lab-size` lines; a partition named `l40s`, the default; `oversubscribeNode: true` for the single server.
 - **`loginsets.lab`**: one login pod with a `ClusterIP` Service. The chart's default is a `LoadBalancer`, which LaunchPad doesn't provide.
 - **`extraObjects`**: the `slurm-shared` claim (100 Gi, `ReadWriteMany`), mounted at `/shared` in the login and `slurmd` pods.
 
@@ -53,9 +71,9 @@ kubectl apply -f blueprints/slurm-gpu-1.0.0.yaml
 kubectl get blueprints.ai-factory.suse.com | grep slurm
 ```
 
-**SUSE AI Factory › Blueprints** now lists **Slurm on Kubernetes (2 GPU) 1.0.0** with source **Custom** and two components.
+**SUSE AI Factory › Blueprints** now lists **Slurm on Kubernetes (GPU) 1.0.0** with source **Custom** and two components.
 
-1. Open **SUSE AI Factory › Blueprints › Slurm on Kubernetes (2 GPU)** and click **Install**.
+1. Open **SUSE AI Factory › Blueprints › Slurm on Kubernetes (GPU)** and click **Install**.
 2. **Target cluster:** the LaunchPad cluster. **Namespace:** `slurm`. The operator still goes to `slinky`, because per-component `targetNamespace` wins.
 3. Keep the default configuration and click **Install**.
 
@@ -75,10 +93,10 @@ slurm-controller-0          Running
 slurm-login-lab-xxxxx       Running
 slurm-restapi-xxxxx         Running
 slurm-worker-l40s-0         Running
-slurm-worker-l40s-1         Running
+slurm-worker-l40s-1         Running      # one slurm-worker-l40s-N per worker
 ```
 
-The `slurmd` pods each hold one GPU:
+Each `slurmd` pod holds its GPUs:
 
 ```bash
 kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd \
@@ -107,6 +125,6 @@ PARTITION AVAIL  TIMELIMIT  NODES  STATE NODELIST
 l40s*        up   infinite      2   idle l40s-[0-1]
 ```
 
-The `*` marks the default partition. Type `exit` to leave the login pod.
+The `*` marks the default partition. With one worker, `sinfo` shows `1 idle l40s-0`. Type `exit` to leave the login pod.
 
-**Checkpoint:** the workload shows **Active** on **SUSE AI Factory › Workloads**, and `sinfo` shows two idle nodes in partition `l40s`. Continue to [First jobs](03-first-jobs.md).
+**Checkpoint:** the workload shows **Active** on **SUSE AI Factory › Workloads**, and `sinfo` shows one idle node per worker in partition `l40s`. Continue to [First jobs](03-first-jobs.md).

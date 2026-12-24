@@ -2,41 +2,15 @@
 
 Slurm users work from a login node: they look at the cluster with `sinfo`, run short interactive commands with `srun`, and submit batch scripts with `sbatch`. Slurm queues each job until the resources it asked for are free.
 
-Commands in this chapter run either in the **System Console** or **in the login pod**. Open a shell in the login pod with:
+Commands in this chapter run either in the **System Console** or **in the login pod**. In the System Console, keep the login pod's name in a variable:
 
 ```bash
-LOGIN=$(kubectl -n slurm get pods -o name | grep slurm-login | head -1)
-kubectl -n slurm exec -it $LOGIN -- bash
+LOGIN=$(kubectl -n slurm get pods -o name | grep slurm-login | head -1); echo $LOGIN
 ```
-
-## Inspect the nodes
-
-In the login pod:
-
-```bash
-sinfo -N -l
-scontrol show node l40s-0 | grep -E 'NodeName|CPUTot|RealMemory|Gres|State'
-scontrol show partition l40s | grep -E 'PartitionName|Nodes|Default|State'
-```
-
-Each Slurm node has the 6 CPUs and about 24 GiB of memory from its pod limits, and `Gres=gpu:1`. Slurm doesn't know these are pods; to Slurm they are two compute nodes.
-
-## Run interactive commands
-
-`srun` runs a command as a job step and waits for it. In the login pod:
-
-```bash
-srun hostname                                  # one task, on whichever node is free
-srun --nodes=2 hostname                        # one task on each node
-srun --gres=gpu:1 nvidia-smi -L                # one GPU
-srun --nodes=2 --gres=gpu:1 nvidia-smi -L      # one GPU per node: two different UUIDs
-```
-
-The last command lists two different GPU UUIDs: each Slurm node sees only the GPU Kubernetes gave its pod.
 
 ## Copy the job scripts to the shared volume
 
-Every Slurm node and the login pod mount `slurm-shared` at `/shared`. Copy the job scripts and Lab 2's training data there. In the System Console:
+Every Slurm node and the login pod mount `slurm-shared` at `/shared`. Copy the job scripts, the cluster size from `configure.sh` and Lab 2's training data there. In the System Console:
 
 ```bash
 kubectl -n slurm exec $LOGIN -- mkdir -p /shared/jobs/data /shared/jobs/logs /shared/runs
@@ -49,7 +23,38 @@ done
 kubectl -n slurm exec $LOGIN -- ls -l /shared/jobs /shared/jobs/data
 ```
 
-You see `env.sh`, `hello.sbatch`, `setup-env.sbatch`, `train-ddp.sbatch`, `train_lora_ddp.py`, and the two `triage-*.jsonl` files.
+You see `cluster.env`, `env.sh`, `hello.sbatch`, `setup-env.sbatch`, `train-ddp.sbatch`, `train_lora_ddp.py`, and the two `triage-*.jsonl` files.
+
+Then open a shell in the login pod with `kubectl -n slurm exec -it $LOGIN -- bash`. Every login shell in this lab starts by loading the cluster size, so the commands below fit your cluster:
+
+```bash
+source /shared/jobs/cluster.env && echo "$WORKERS worker(s) x $GPUS_PER_WORKER GPU(s) = $TOTAL_GPUS GPU(s)"
+```
+
+## Inspect the nodes
+
+In the login pod:
+
+```bash
+sinfo -N -l
+scontrol show node l40s-0 | grep -E 'NodeName|CPUTot|RealMemory|Gres|State'
+scontrol show partition l40s | grep -E 'PartitionName|Nodes|Default|State'
+```
+
+Each Slurm node has the CPUs and memory from its pod limits, 6 CPUs and about 24 GiB per GPU, and `Gres=gpu:N` for its GPUs. Slurm doesn't know these are pods; to Slurm they are compute nodes.
+
+## Run interactive commands
+
+`srun` runs a command as a job step and waits for it. In the login pod:
+
+```bash
+srun hostname                                                   # one task, on whichever node is free
+srun --nodes=$WORKERS hostname                                  # one task on each node
+srun --gres=gpu:1 nvidia-smi -L                                 # a job that asks for one GPU
+srun --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER nvidia-smi -L # every GPU, node by node
+```
+
+The last command lists each GPU UUID once: each Slurm node sees only the GPUs Kubernetes gave its pod. On a worker with two GPUs, the third command also lists both: without a `gres.conf`, Slurm counts GPUs but does not hide the ones a job didn't ask for.
 
 ## Submit a batch job
 
@@ -58,7 +63,7 @@ A batch script is a shell script whose `#SBATCH` lines are the job's resource re
 ```bash
 cd /shared/jobs
 cat hello.sbatch
-sbatch hello.sbatch
+sbatch --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER hello.sbatch     # options override the #SBATCH lines
 squeue
 ```
 
@@ -74,14 +79,14 @@ task 0 on l40s-0 (10.42.0.57): GPU 0: NVIDIA L40S (UUID: GPU-…)
 task 1 on l40s-1 (10.42.0.58): GPU 0: NVIDIA L40S (UUID: GPU-…)
 ```
 
-Each Slurm node is a pod with its own IP address on the pod network. Multi-node jobs talk to each other over it in chapter 4.
+This is the output for two workers. Each Slurm node is a pod with its own IP address on the pod network. Multi-node jobs talk to each other over it in chapter 4.
 
 ## Watch Slurm queue work
 
-Submit three jobs that each want one GPU for two minutes. The cluster has two GPUs. In the login pod:
+Submit one more two-minute, one-GPU job than the cluster has GPUs. In the login pod:
 
 ```bash
-for i in 1 2 3; do
+for i in $(seq 1 $((TOTAL_GPUS + 1))); do
   sbatch --job-name=sleep$i --gres=gpu:1 --output=/shared/jobs/logs/%x-%j.out --wrap "sleep 120"
 done
 squeue
@@ -94,14 +99,14 @@ JOBID PARTITION   NAME  USER ST  TIME NODES NODELIST(REASON)
     6      l40s sleep2  root  R  0:03     1 l40s-1
 ```
 
-The third job is pending (`PD`) with reason `Resources`: Slurm holds it until a GPU frees up, then starts it on its own. Ask Slurm when it expects to start it, then cancel it:
+With two GPUs, the third job is pending (`PD`) with reason `Resources`: Slurm holds it until a GPU frees up, then starts it on its own. Ask Slurm when it expects to start it, then cancel it:
 
 ```bash
 squeue --start
-scancel --name=sleep3
+scancel --name=sleep$((TOTAL_GPUS + 1))
 ```
 
-A **job array** submits many similar tasks at once. Slurm runs as many as fit, two here, and queues the rest:
+A **job array** submits many similar tasks at once. Slurm runs as many as fit, one per GPU, and queues the rest:
 
 ```bash
 sbatch --array=0-5 --gres=gpu:1 --output=/shared/jobs/logs/array-%A_%a.out \
@@ -109,7 +114,7 @@ sbatch --array=0-5 --gres=gpu:1 --output=/shared/jobs/logs/array-%A_%a.out \
 squeue
 ```
 
-When the array finishes, `cat /shared/jobs/logs/array-*.out` shows six tasks spread over both nodes.
+When the array finishes, `cat /shared/jobs/logs/array-*.out` shows six tasks spread over the workers.
 
 ## What Kubernetes sees
 
@@ -124,4 +129,4 @@ The pod list doesn't change: a Slurm job is a set of processes that `slurmd` sta
 
 Accounting is off in this blueprint, so `sacct` has no history; use `squeue` for running jobs and `scontrol show job <id>` while Slurm still remembers a finished job (a few minutes).
 
-**Checkpoint:** `sinfo` shows two nodes with one GPU each, `hello` ran on both nodes, and you saw a job wait with reason `Resources`. Continue to [Multi-node training](04-train.md).
+**Checkpoint:** `sinfo` shows one node per worker with its GPUs, `hello` ran on every node, and you saw a job wait with reason `Resources`. Continue to [Multi-node training](04-train.md).

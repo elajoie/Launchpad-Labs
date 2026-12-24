@@ -24,6 +24,8 @@ The blueprint installs the operator first, then the cluster. The operator turns 
 
 **Two Slurm nodes, one GPU each.** The server is one Kubernetes node with two GPUs. Running two `slurmd` pods with one GPU each, instead of one pod with both, gives you a real two-node Slurm cluster: multi-node jobs, a rendezvous between nodes, and gradients averaged over the network. The blueprint sets `oversubscribeNode: true`, which lets both pods share one Kubernetes node; on a real cluster you leave it off, so each Slurm node gets its own server.
 
+**Other sizes.** Chapter 2 sizes the cluster with one command: the number of workers (Slurm nodes) and the GPUs each one gets. Two workers with one GPU each is the default and what this guide shows; one worker with one GPU runs the whole lab on a single GPU, without the multi-node parts.
+
 **GPUs as GRES.** Slurm calls GPUs *generic resources* (GRES). Each `slurmd` pod asks Kubernetes for `nvidia.com/gpu: 1`, so the NVIDIA GPU Operator's device plugin gives it one L40S, and the NodeSet tells Slurm the node has `gpu:1`. Jobs then ask Slurm for GPUs with `--gres=gpu:1`.
 
 **A shared file system.** HPC clusters share home and project directories across nodes. Every Slurm pod mounts the `slurm-shared` volume at `/shared`, which holds the job scripts, the Python environment, the model cache and the job output.
@@ -55,7 +57,7 @@ kubectl get storageclass nfs-client
 kubectl -n aif-operator get deployments -L helm.sh/chart
 ```
 
-The second command should list no pods: if Lab 1 or Lab 2 workloads still hold GPUs, delete them in **SUSE AI Factory › Workloads** first. The two Slurm nodes need 12 CPUs and 48 GiB of memory between them, plus a little for the controller, login and REST pods.
+The second command should list no pods: if Lab 1 or Lab 2 workloads still hold GPUs, delete them in **SUSE AI Factory › Workloads** first. Each worker needs 6 CPUs and 24 GiB of memory per GPU, so the default size needs 12 CPUs and 48 GiB, plus a little for the controller, login and REST pods.
 
 ## Give SUSE AI Factory your registry credentials
 

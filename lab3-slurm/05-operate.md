@@ -2,12 +2,15 @@
 
 Running Slurm on Kubernetes means two control loops work together: Slurm decides which jobs run on which nodes, and Kubernetes, through the Slinky operator, decides which nodes exist. This chapter exercises both, then upgrades the cluster through its blueprint.
 
+Commands in this chapter run in the **System Console** or **in the login pod**; start each login shell with `source /shared/jobs/cluster.env`.
+
 ## Drain a node for maintenance
 
-A Slurm administrator takes a node out of service by **draining** it: running jobs finish, but no new ones start there. In the login pod:
+A Slurm administrator takes a node out of service by **draining** it: running jobs finish, but no new ones start there. The example drains `l40s-1`, the last of two workers; with one worker, drain `l40s-0` instead and every job waits until you resume it. In the login pod:
 
 ```bash
-scontrol update nodename=l40s-1 state=drain reason="lab maintenance"
+NODE=l40s-$((WORKERS - 1))
+scontrol update nodename=$NODE state=drain reason="lab maintenance"
 sinfo
 ```
 
@@ -17,38 +20,40 @@ l40s*        up   infinite      1  drain l40s-1
 l40s*        up   infinite      1   idle l40s-0
 ```
 
-Submit two one-GPU jobs. Only one runs; the other waits until the drained node returns:
+Submit one more one-GPU job than the cluster has GPUs outside the drained node. The extra one waits until the drained node returns:
 
 ```bash
-for i in 1 2; do sbatch --job-name=drain$i --gres=gpu:1 --output=/shared/jobs/logs/%x-%j.out --wrap "sleep 60"; done
+FREE=$((TOTAL_GPUS - GPUS_PER_WORKER))
+for i in $(seq 1 $((FREE + 1))); do sbatch --job-name=drain$i --gres=gpu:1 --output=/shared/jobs/logs/%x-%j.out --wrap "sleep 60"; done
 squeue
-scontrol update nodename=l40s-1 state=resume
-squeue                                  # the second job starts on l40s-1
+scontrol update nodename=$NODE state=resume
+squeue                                  # the waiting job starts on the resumed node
 ```
 
 ## Scale a NodeSet: give a GPU back to Kubernetes
 
-The number of Slurm nodes is the NodeSet's replica count. Scale it down and one `slurmd` pod goes away, releasing its GPU to Kubernetes. In the System Console:
+The number of Slurm nodes is the NodeSet's replica count. Scale it down by one and the last `slurmd` pod goes away, releasing its GPUs to Kubernetes; with one worker, that is the whole GPU NodeSet. In the System Console:
 
 ```bash
+source ~/lab3/jobs/cluster.env
 kubectl -n slurm get nodesets
-kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=1
-kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w      # l40s-1 terminates; Ctrl+C
+kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=$((WORKERS - 1))
+kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w      # the last l40s pod terminates; Ctrl+C
 kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
 ```
 
-Before the pod stops, the operator marks its Slurm node down and drains it, so Slurm stops sending it work. While jobs run on a node, a PodDisruptionBudget (`workloadDisruptionProtection`) keeps Kubernetes from evicting it. In the login pod, `sinfo` now shows `l40s-1` as down: Slurm keeps the record, and the node returns when the pod does.
+Before the pod stops, the operator marks its Slurm node down and drains it, so Slurm stops sending it work. While jobs run on a node, a PodDisruptionBudget (`workloadDisruptionProtection`) keeps Kubernetes from evicting it. In the login pod, `sinfo` now shows that node as down: Slurm keeps the record, and the node returns when the pod does.
 
 Scale back up:
 
 ```bash
-kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=2
-kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w      # Ctrl+C when both are Running
+kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=$WORKERS
+kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w      # Ctrl+C when all are Running
 ```
 
-In the login pod, `sinfo` shows both nodes `idle` again. If `l40s-1` stays drained with reason `slurm-operator: Pod is terminating`, resume it with `scontrol update nodename=l40s-1 state=resume`.
+In the login pod, `sinfo` shows every node `idle` again. If a node stays drained with reason `slurm-operator: Pod is terminating`, resume it with `scontrol update nodename=l40s-<N> state=resume`.
 
-The blueprint still says 2 replicas, and a later change to the workload sets that number again. For a lasting change, publish a new blueprint version, as you do below. With an autoscaler such as KEDA, the operator can also scale NodeSets from the length of the Slurm queue.
+The blueprint still says `$WORKERS` replicas, and a later change to the workload sets that number again. For a lasting change, publish a new blueprint version, as you do below. With an autoscaler such as KEDA, the operator can also scale NodeSets from the length of the Slurm queue.
 
 ## Use the Slurm REST API
 
@@ -61,7 +66,7 @@ curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" $API/ping/ | grep -E '"hostname"|"pi
 curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" $API/nodes/ | grep -E '"name"|"state"' | paste - - | head
 ```
 
-Submit a job over the API:
+Submit a job over the API, one task on each node:
 
 ```bash
 curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" -H "Content-Type: application/json" \
@@ -72,8 +77,8 @@ curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" -H "Content-Type: application/json" 
       "current_working_directory": "/shared/jobs",
       "standard_output": "/shared/jobs/logs/rest-hello-%j.out",
       "environment": ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
-      "nodes": "2",
-      "tasks": 2
+      "nodes": "'$WORKERS'",
+      "tasks": '$WORKERS'
     },
     "script": "#!/bin/bash\nsrun hostname\n"
   }' | grep -E '"job_id"|"error"'
@@ -120,6 +125,8 @@ l40s*        up   infinite      2   idle l40s-[0-1]
 cpu          up   infinite      2   idle cpu-[0-1]
 ```
 
+The `l40s` line follows your cluster size; the `cpu` NodeSet always has two nodes.
+
 The CPU nodes share `/shared`, so they run the same Python environment, without a GPU. GPU jobs that were running during the upgrade keep running, because the `l40s` NodeSet did not change.
 
-**Checkpoint:** you drained and resumed a node, scaled the GPU NodeSet down and up, submitted a job through the REST API, and `sinfo` shows partitions `l40s` and `cpu`. Continue to [Clean up](06-clean-up.md).
+**Checkpoint:** you drained and resumed a node, scaled the GPU NodeSet down and back to `$WORKERS`, submitted a job through the REST API, and `sinfo` shows partitions `l40s` and `cpu`. Continue to [Clean up](06-clean-up.md).

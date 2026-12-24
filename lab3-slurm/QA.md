@@ -1,12 +1,15 @@
 # Lab 3 QA runbook: Slurm on Kubernetes
 
-Raw steps for QA. Run in order in the LaunchPad System Console. `UI:` lines are clicks in Rancher. `Expect:` lines are the pass condition. Slurm commands run in the login pod through the helper `S`.
+Raw steps for QA. Run in order in the LaunchPad System Console. `UI:` lines are clicks in Rancher. `Expect:` lines are the pass condition. Slurm commands run in the login pod through the helper `S`, which loads the cluster size first.
 
 ## 0. Preconditions
 
 ```bash
 export LAB_BRANCH=main             # set a branch name to test unmerged changes
+export WORKERS=2 GPUS_PER_WORKER=1 # cluster size: 1 1 for a single-GPU run, 1 2 for one node with two GPUs
 ```
+
+- Single-GPU run (`1 1`): skip the second training run in step 9, step 10 and the `l40s-1` checks; expectations below are written for `2 1`, with the general rule in brackets.
 
 - Application Collection credentials set in the AI Factory operator (Lab 1 QA steps 1–2), with SUSE AI and Prime access.
 - Lab 1 and Lab 2 workloads removed, or a fresh reservation.
@@ -25,7 +28,7 @@ helm show chart oci://dp.apps.rancher.io/charts/slurm-operator --version 1.3.0 |
 helm show chart oci://dp.apps.rancher.io/charts/slurm --version 1.3.0 | grep -E '^(name|version|appVersion)'
 ```
 
-- Expect: 2 × L40S; GPU allocatable 2; no pods holding GPUs; cert-manager Running; `nfs-client` exists; operator chart 2.5.0; both charts 1.3.0, Slurm appVersion 26.05.6.
+- Expect: 2 × L40S; GPU allocatable 2 [≥ WORKERS × GPUS_PER_WORKER free]; no pods holding GPUs; cert-manager Running; `nfs-client` exists; operator chart 2.5.0; both charts 1.3.0, Slurm appVersion 26.05.6.
 
 ## 2. Namespace and files
 
@@ -36,9 +39,13 @@ rm -rf ~/launchpad-labs ~/lab3
 git clone -b "$LAB_BRANCH" https://github.com/elajoie/Launchpad-Labs.git ~/launchpad-labs
 git -C ~/launchpad-labs rev-parse --short HEAD
 cp -r ~/launchpad-labs/lab3-slurm ~/lab3 && ls ~/lab3/blueprints ~/lab3/jobs
+cd ~/lab3 && ./configure.sh $WORKERS $GPUS_PER_WORKER && cd ~
+source ~/lab3/jobs/cluster.env && echo $WORKERS $GPUS_PER_WORKER $TOTAL_GPUS
+grep -n 'lab-size' ~/lab3/blueprints/*.yaml
+~/lab3/configure.sh 0 1; echo "exit $?"
 ```
 
-- Expect: namespace labeled; two blueprints; `env.sh hello.sbatch setup-env.sbatch train-ddp.sbatch train_lora_ddp.py`.
+- Expect: namespace labeled; two blueprints; `cluster.env env.sh hello.sbatch setup-env.sbatch train-ddp.sbatch train_lora_ddp.py`; configure prints the size; the `lab-size` lines show `replicas: $WORKERS`, `nvidia.com/gpu: $GPUS_PER_WORKER`, `gpu:$GPUS_PER_WORKER`, CPUs 6×G, memory 24×G GiB in both files; `0 1` is refused with exit 1 and changes nothing.
 
 ## 3. Install 1.0.0
 
@@ -47,7 +54,7 @@ kubectl apply -f ~/lab3/blueprints/slurm-gpu-1.0.0.yaml
 kubectl get blueprints.ai-factory.suse.com | grep slurm
 ```
 
-- UI: **SUSE AI Factory › Blueprints › Slurm on Kubernetes (2 GPU)** › **Install** › namespace `slurm` › **Install**.
+- UI: **SUSE AI Factory › Blueprints › Slurm on Kubernetes (GPU)** › **Install** › namespace `slurm` › **Install**.
 
 ```bash
 kubectl -n slinky get pods
@@ -59,30 +66,30 @@ kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd \
 kubectl -n slurm get pvc
 ```
 
-- Expect: operator and webhook Running; 6 CRDs; `slurm-controller-0`, `slurm-login-lab-…`, `slurm-restapi-…`, `slurm-worker-l40s-0`, `slurm-worker-l40s-1` Running; each worker GPU 1; `slurm-shared` Bound (RWX, nfs-client); workload **Active**.
+- Expect: operator and webhook Running; 6 CRDs; `slurm-controller-0`, `slurm-login-lab-…`, `slurm-restapi-…`, `slurm-worker-l40s-0`, `slurm-worker-l40s-1` [WORKERS pods] Running; each worker GPU 1 [GPUS_PER_WORKER]; `slurm-shared` Bound (RWX, nfs-client); workload **Active**.
 
 ## 4. Login and nodes
 
 ```bash
 LOGIN=$(kubectl -n slurm get pods -o name | grep slurm-login | head -1); echo $LOGIN
-S() { kubectl -n slurm exec $LOGIN -- bash -lc "$*"; }
+S() { kubectl -n slurm exec $LOGIN -- bash -lc "source /shared/jobs/cluster.env 2>/dev/null; $*"; }
 S sinfo
 S "sinfo -N -l"
 S "scontrol show node l40s-0 | grep -E 'NodeName|CPUTot|RealMemory|Gres|State'"
 ```
 
-- Expect: partition `l40s*` with 2 idle nodes `l40s-[0-1]`; CPUTot 6, RealMemory ≈ 24576, `Gres=gpu:1`.
+- Expect: partition `l40s*` with 2 [WORKERS] idle nodes `l40s-[0-1]`; CPUTot 6 [6×G], RealMemory ≈ 24576 [24576×G], `Gres=gpu:1` [gpu:G].
 
 ## 5. Interactive jobs
 
 ```bash
 S srun hostname
-S srun --nodes=2 hostname
+S srun --nodes=$WORKERS hostname
 S srun --gres=gpu:1 nvidia-smi -L
-S srun --nodes=2 --gres=gpu:1 nvidia-smi -L
+S srun --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER nvidia-smi -L
 ```
 
-- Expect: hostnames `l40s-0` / `l40s-1`; one L40S per node; two different GPU UUIDs in the last command.
+- Expect: hostnames `l40s-0` / `l40s-1` [l40s-0 … l40s-(W−1)]; one L40S per node [G per node]; two different GPU UUIDs in the last command [TOTAL_GPUS, each once].
 
 ## 6. Copy job files
 
@@ -93,22 +100,22 @@ for f in ~/launchpad-labs/lab2-runai/notebooks/data/*.jsonl; do kubectl -n slurm
 S "ls -l /shared/jobs /shared/jobs/data"
 ```
 
-- Expect: 5 job files; `triage-train.jsonl` and `triage-eval.jsonl`.
+- Expect: 6 job files including `cluster.env`; `triage-train.jsonl` and `triage-eval.jsonl`; `S 'echo $WORKERS $GPUS_PER_WORKER $TOTAL_GPUS'` prints the size.
 
 ## 7. Batch job and queueing
 
 ```bash
-S "cd /shared/jobs && sbatch hello.sbatch"
+S 'cd /shared/jobs && sbatch --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER hello.sbatch'
 sleep 20; S "cat /shared/jobs/logs/hello-*.out"
-S 'for i in 1 2 3; do sbatch --job-name=sleep$i --gres=gpu:1 --output=/shared/jobs/logs/%x-%j.out --wrap "sleep 120"; done; squeue'
-S "squeue --start; scancel --name=sleep3; squeue"
+S 'for i in $(seq 1 $((TOTAL_GPUS + 1))); do sbatch --job-name=sleep$i --gres=gpu:1 --output=/shared/jobs/logs/%x-%j.out --wrap "sleep 120"; done; squeue'
+S 'squeue --start; scancel --name=sleep$((TOTAL_GPUS + 1)); squeue'
 S "sbatch --array=0-5 --gres=gpu:1 --output=/shared/jobs/logs/array-%A_%a.out --wrap 'echo task \$SLURM_ARRAY_TASK_ID on \$(hostname); sleep 20'"
 kubectl -n slurm get pods
 kubectl -n slurm exec slurm-worker-l40s-0 -c slurmd -- ps -eo pid,user,args | grep -E 'slurmstepd|sleep'
 sleep 150; S "cat /shared/jobs/logs/array-*.out; squeue"
 ```
 
-- Expect: hello output with 2 tasks on `l40s-0` and `l40s-1`, one GPU each; `sleep3` `PD (Resources)` while 2 run; no new pods for jobs; 6 array lines across both nodes; empty queue at the end.
+- Expect: hello output with 2 [WORKERS] tasks on `l40s-0` and `l40s-1`, one GPU each [G each]; `sleep3` [sleep(T+1)] `PD (Resources)` while 2 [TOTAL_GPUS] run; no new pods for jobs; 6 array lines across both nodes [all workers]; empty queue at the end. Record whether two one-GPU jobs on a two-GPU worker get different GPUs (`1 2` only).
 
 ## 8. Shared environment
 
@@ -121,49 +128,50 @@ S "du -sh /shared/venv /shared/hf-cache"
 
 - Expect: log ends with `torch 2.9.1+cu128 CUDA 12.8 | transformers 5.27.1 | peft 0.22.0`, `GPU: NVIDIA L40S`, `model cached at …`, `== environment ready`.
 
-## 9. Training: one node, then two
+## 9. Training: one GPU, then every GPU
 
 ```bash
-S "cd /shared/jobs && sbatch --nodes=1 train-ddp.sbatch"
+S 'cd /shared/jobs && NPROC=1 sbatch --nodes=1 --gres=gpu:$GPUS_PER_WORKER train-ddp.sbatch'
 S squeue                                          # wait until finished
-S "cd /shared/jobs && sbatch train-ddp.sbatch"
+S 'cd /shared/jobs && sbatch --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER train-ddp.sbatch'   # skip for 1 1
 S squeue                                          # NODELIST l40s-[0-1]
 nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv
 S "grep -h -E '^\[rank|RESULT|Error|error' /shared/jobs/logs/lora-ddp-*.out"
 S "ls /shared/runs/*/adapter"
 ```
 
-- Expect: 1-node run: `[rank 0/1]`, one `RESULT` with `nodes 1`, `steps 120`; 2-node run: `[rank 0/2]` on one node and `[rank 1/2]` on the other, exactly one `RESULT` with `nodes 2`, `gpus 2`, `steps 60`, shorter `train_seconds`; both GPUs busy during the 2-node run; `all three` scores close to each other and to Lab 2; adapters present. Record both `train_seconds` and scores.
+- Expect: 1-GPU run: `[rank 0/1]`, one `RESULT` with `nodes 1`, `gpus 1`, `steps 120`; every-GPU run: `[rank 0/2]` on one node and `[rank 1/2]` on the other [ranks 0…T−1, G per node], exactly one `RESULT` with `nodes 2` [W], `gpus 2` [T], `steps 60` [120/T, rounded up], shorter `train_seconds`; every GPU busy during it; `all three` scores close to each other and to Lab 2; adapters present. Record both `train_seconds` and scores.
 
 ## 10. Drain and resume
 
 ```bash
-S 'scontrol update nodename=l40s-1 state=drain reason="lab maintenance"; sinfo'
-S 'for i in 1 2; do sbatch --job-name=drain$i --gres=gpu:1 --output=/shared/jobs/logs/%x-%j.out --wrap "sleep 60"; done; squeue'
-S 'scontrol update nodename=l40s-1 state=resume; sleep 5; squeue; sinfo'
+S 'scontrol update nodename=l40s-$((WORKERS - 1)) state=drain reason="lab maintenance"; sinfo'
+S 'for i in $(seq 1 $((TOTAL_GPUS - GPUS_PER_WORKER + 1))); do sbatch --job-name=drain$i --gres=gpu:1 --output=/shared/jobs/logs/%x-%j.out --wrap "sleep 60"; done; squeue'
+S 'scontrol update nodename=l40s-$((WORKERS - 1)) state=resume; sleep 5; squeue; sinfo'
 ```
 
-- Expect: `l40s-1` `drain`; one job `PD`; after resume it runs on `l40s-1`; both nodes back in service.
+- Expect: `l40s-1` [last worker] `drain`; one job `PD`; after resume it runs on that node; all nodes back in service. With one worker every drain job waits until the resume.
 
 ## 11. Scale the NodeSet
 
 ```bash
 kubectl -n slurm get nodesets
-kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=1
+kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=$((WORKERS - 1))
 kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w
 kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
 S sinfo
-kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=2
+kubectl -n slurm scale nodeset slurm-worker-l40s --replicas=$WORKERS
 kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w
 S sinfo
 ```
 
-- Expect: `slurm-worker-l40s-1` terminates; GPUs allocated drop to 1; `l40s-1` down in `sinfo`; after scaling up both pods Running and both nodes `idle` (if `l40s-1` stays drained: `S "scontrol update nodename=l40s-1 state=resume"`; record it).
+- Expect: `slurm-worker-l40s-1` [the last worker pod] terminates; GPUs allocated drop to 1 [T−G]; that node down in `sinfo`; after scaling up all pods Running and all nodes `idle` (if `l40s-1` stays drained: `S "scontrol update nodename=l40s-1 state=resume"`; record it).
 
 ## 12. REST API
 
 ```bash
 kubectl -n slurm exec -i $LOGIN -- bash -s <<'EOF'
+source /shared/jobs/cluster.env
 export $(scontrol token lifespan=900)
 API=http://slurm-restapi.slurm:6820/slurm/v0.0.45
 curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" http://slurm-restapi.slurm:6820/openapi/v3 | grep -o '/slurm/v0\.0\.[0-9]*/ping' | sort -u
@@ -173,13 +181,13 @@ curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" -H "Content-Type: application/json" 
   "job": {"name": "rest-hello", "partition": "l40s", "current_working_directory": "/shared/jobs",
           "standard_output": "/shared/jobs/logs/rest-hello-%j.out",
           "environment": ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
-          "nodes": "2", "tasks": 2},
+          "nodes": "'$WORKERS'", "tasks": '$WORKERS'},
   "script": "#!/bin/bash\nsrun hostname\n"}' | grep -E '"job_id"|"error"'
 sleep 15; cat /shared/jobs/logs/rest-hello-*.out
 EOF
 ```
 
-- Expect: `v0.0.45` listed; ping shows the controller `UP`/pinged; two nodes; a `job_id`; output `l40s-0` and `l40s-1`. If `v0.0.45` is missing, record the listed versions.
+- Expect: `v0.0.45` listed; ping shows the controller `UP`/pinged; two nodes [W]; a `job_id`; output `l40s-0` and `l40s-1` [one line per worker]. If `v0.0.45` is missing, record the listed versions.
 
 ## 13. Upgrade to 1.1.0
 
@@ -205,6 +213,7 @@ S "srun --partition=cpu /shared/venv/bin/python -c 'import torch; print(\"CUDA a
 S "srun --gres=gpu:1 nvidia-smi -L"
 ```
 
+- Check first: `grep -n 'lab-size' ~/lab3/blueprints/slurm-gpu-1.1.0.yaml` shows the same size as 1.0.0.
 - Expect: blueprints `1-0-0` and `1-1-0`; NodeSets `slurm-worker-l40s` and `slurm-worker-cpu`; pods `slurm-worker-cpu-0/1` Running; `l40s-*` pods not restarted; partitions `l40s*` and `cpu`; hostnames `cpu-0`, `cpu-1`; `CUDA available: False`; GPU job still works.
 
 ## 14. Clean up

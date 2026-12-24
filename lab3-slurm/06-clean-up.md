@@ -34,7 +34,7 @@ Optionally remove the blueprints too:
 kubectl delete blueprints.ai-factory.suse.com slurm-gpu-1-0-0 slurm-gpu-1-1-0 --ignore-not-found
 ```
 
-**Checkpoint:** no pods, claims or CRDs from this lab remain, and both GPUs are free:
+**Checkpoint:** no pods, claims or CRDs from this lab remain, and every GPU is free:
 
 ```bash
 kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
@@ -48,8 +48,8 @@ kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
 | Slurm pods show `ImagePullBackOff` | They started before AI Factory added its pull secret to the namespace's ServiceAccounts, or the account lacks Prime for the Slurm images | `kubectl -n slurm get sa default -o jsonpath='{.imagePullSecrets}'`; then delete the failing pods, and the operator recreates them with the secret |
 | `slurm` chart fails: `no matches for kind "Controller"` or a webhook connection error | The cluster chart started before the operator's CRDs or webhook were ready | Check `kubectl -n slinky get pods` and `kubectl get crd \| grep slinky`; the bundle retries on its own |
 | Pods rejected: `violates PodSecurity "baseline:latest": privileged` | Namespace `slurm` not labeled before the install | `kubectl label namespace slurm pod-security.kubernetes.io/enforce=privileged`; the operator keeps retrying and the pods start |
-| `slurm-worker-l40s-1` stays `Pending` with `didn't match pod anti-affinity rules` | `oversubscribeNode` is off, so both Slurm nodes need separate Kubernetes nodes | Use the blueprint from this repository, which sets `oversubscribeNode: true` |
-| `slurm-worker-l40s-*` `Pending` with `Insufficient nvidia.com/gpu` | Another workload, such as Lab 1 or Lab 2, holds the GPUs | Delete it; chapter 1 shows what holds GPUs |
+| `slurm-worker-l40s-1` stays `Pending` with `didn't match pod anti-affinity rules` | `oversubscribeNode` is off, so each Slurm node needs its own Kubernetes node | Use the blueprint from this repository, which sets `oversubscribeNode: true` |
+| `slurm-worker-l40s-*` `Pending` with `Insufficient nvidia.com/gpu` | Another workload, such as Lab 1 or Lab 2, holds the GPUs, or the size set with `configure.sh` needs more GPUs than are free | Delete the other workload; chapter 1 shows what holds GPUs. Or size the cluster smaller (chapter 2) and apply a new blueprint version |
 | Login pod `Pending` or its Service stuck `<pending>` | The chart's default `LoadBalancer` Service | The blueprint sets `ClusterIP`; use `kubectl exec` |
 | Claim `slurm-shared` `Pending` | `nfs-client` missing or not `ReadWriteMany` | `kubectl get storageclass nfs-client`; `kubectl -n slurm describe pvc slurm-shared` |
 | `sinfo` shows nodes `down` or `unk` | `slurmd` pods not Running, or not registered yet | `kubectl -n slurm logs slurm-worker-l40s-0 -c slurmd --tail=50` |
@@ -57,8 +57,8 @@ kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
 | `srun --gres=gpu:1` fails with `Invalid generic resource (gres) specification` | `GresTypes` or the NodeSet's `Gres` missing | Check `scontrol show config \| grep GresTypes` and `scontrol show node l40s-0 \| grep Gres` |
 | Setup job fails at `curl` or `tar` | Not in the `slurmd` image, or no egress to `github.com` | Check egress; as a fallback, run the same steps in the login pod |
 | Setup job fails downloading PyTorch | No egress to `download.pytorch.org` or `pypi.org`, or the shared volume is full | Check egress and `df -h /shared`; rerun, uv resumes from its cache |
-| `torch.cuda.is_available()` is `False` on an `l40s` node | The job ran without `--gres=gpu:1`, or the driver is older than 570 for CUDA 12.8 | Ask for the GPU; check `nvidia-smi` on the host |
-| Two-node job hangs at the start, or `NCCL WARN … Connection refused` | The rendezvous port or the pod network between the two pods is blocked, for example by a NetworkPolicy | Check `kubectl -n slurm get networkpolicy`; rerun with `NCCL_DEBUG=INFO` in `train-ddp.sbatch` |
+| `torch.cuda.is_available()` is `False` on an `l40s` node | The job ran without `--gres=gpu:N`, or the driver is older than 570 for CUDA 12.8 | Ask for the GPU; check `nvidia-smi` on the host |
+| Multi-GPU job hangs at the start, or `NCCL WARN … Connection refused` | The rendezvous port or the pod network between the pods is blocked, for example by a NetworkPolicy | Check `kubectl -n slurm get networkpolicy`; rerun with `NCCL_DEBUG=INFO` in `train-ddp.sbatch` |
 | `RESULT` appears twice in one log | The processes didn't form one job | Use the `train_lora_ddp.py` from this repository, which starts the process group itself |
 | REST calls return `401` or `Authentication failure` | Missing or expired token | Run `export $(scontrol token lifespan=900)` again |
 | REST calls return `404` | Wrong API version | `curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" http://slurm-restapi.slurm:6820/openapi/v3 \| grep -o '/slurm/v0\.0\.[0-9]*/ping' \| sort -u` lists the versions |
