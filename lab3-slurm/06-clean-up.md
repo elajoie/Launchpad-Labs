@@ -60,13 +60,13 @@ kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
 | Jobs stay `PD` with reason `ReqNodeNotAvail` or `Resources` | Nodes drained or busy | `sinfo -R` shows why; `scontrol update nodename=<node> state=resume` |
 | `srun --gres=gpu:1` fails with `Invalid generic resource (gres) specification` | `GresTypes` or the NodeSet's `Gres` missing | Check `scontrol show config \| grep GresTypes` and `scontrol show node l40s-0 \| grep Gres` |
 | Setup job fails while downloading uv, Python or packages | No egress from the pods to `github.com`, `pypi.org`, `download.pytorch.org` or `huggingface.co`. The `slurmd` image has no `curl` or `tar`; the job uses its `python3` instead | Check egress to each host with the check in [First jobs](03-first-jobs.md). A `403` from `https://download.pytorch.org/` itself is normal: only its `/whl/` paths are public |
-| `execve(): hostname: No such file or directory` | The `slurmd` image is minimal: no `hostname`, `ip`, `curl` or `tar` | Use bash built-ins, such as `$HOSTNAME`, and the image's `python3` |
+| `execve(): hostname: No such file or directory`, or `curl: command not found` in the login pod | The images are minimal: `slurmd` has no `hostname`, `ip`, `curl` or `tar`; the login image has no `curl` or `awk` | Use bash built-ins, such as `$HOSTNAME`, and the images' `python3` |
 | Setup job fails downloading PyTorch | No egress to `download.pytorch.org` or `pypi.org`, or the shared volume is full | Check egress and `df -h /shared`; rerun, uv resumes from its cache |
 | `torch.cuda.is_available()` is `False` on an `l40s` node | The job ran without `--gres=gpu:N`, or the driver is older than 570 for CUDA 12.8 | Ask for the GPU; check `nvidia-smi` on the host |
 | Multi-GPU job hangs at the start, or `NCCL WARN … Connection refused` | The rendezvous port or the pod network between the pods is blocked, for example by a NetworkPolicy | Check `kubectl -n slurm get networkpolicy`; rerun with `NCCL_DEBUG=INFO` in `train-ddp.sbatch` |
 | `RESULT` appears twice in one log | The processes didn't form one job | Use the `train_lora_ddp.py` from this repository, which starts the process group itself |
 | REST calls return `401` or `Authentication failure` | Missing or expired token | Run `export $(scontrol token lifespan=900)` again |
-| REST calls return `404` | Wrong API version | `curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" http://slurm-restapi.slurm:6820/openapi/v3 \| grep -o '/slurm/v0\.0\.[0-9]*/ping' \| sort -u` lists the versions |
+| REST calls return `404` | Wrong API version | `python3 /shared/jobs/slurm_rest.py versions` lists the versions; set `SLURM_REST_VERSION` to one of them |
 | Namespace `slurm` stuck `Terminating` | Slurm resources kept their finalizers after the operator was removed | `kubectl -n slurm get controllers,nodesets,loginsets,restapis -o name \| xargs -r kubectl -n slurm patch --type merge -p '{"metadata":{"finalizers":null}}'` |
 
 ## References

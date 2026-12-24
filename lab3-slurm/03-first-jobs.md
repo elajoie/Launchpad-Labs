@@ -23,7 +23,7 @@ done
 kubectl -n slurm exec $LOGIN -- ls -l /shared/jobs /shared/jobs/data
 ```
 
-You see `cluster.env`, `env.sh`, `hello.sbatch`, `setup-env.sbatch`, `train-ddp.sbatch`, `train_lora_ddp.py`, and the two `triage-*.jsonl` files.
+You see `cluster.env`, `env.sh`, `hello.sbatch`, `node.sh`, `setup-env.sbatch`, `slurm_rest.py`, `train-ddp.sbatch`, `train_lora_ddp.py`, and the two `triage-*.jsonl` files.
 
 Then open a shell in the login pod with `kubectl -n slurm exec -it $LOGIN -- bash`. Every login shell in this lab starts by loading the cluster size, so the commands below fit your cluster:
 

@@ -112,7 +112,7 @@ for f in ~/launchpad-labs/lab2-runai/notebooks/data/*.jsonl; do kubectl -n slurm
 S "ls -l /shared/jobs /shared/jobs/data"
 ```
 
-- Expect: 6 job files including `cluster.env`; `triage-train.jsonl` and `triage-eval.jsonl`; `S 'echo $WORKERS $GPUS_PER_WORKER $TOTAL_GPUS'` prints the size.
+- Expect: 8 job files including `cluster.env`, `node.sh` and `slurm_rest.py`; `triage-train.jsonl` and `triage-eval.jsonl`; `S 'echo $WORKERS $GPUS_PER_WORKER $TOTAL_GPUS'` prints the size.
 
 ## 7. Batch job and queueing
 
@@ -185,21 +185,16 @@ S sinfo
 kubectl -n slurm exec -i $LOGIN -- bash -s <<'EOF'
 source /shared/jobs/cluster.env
 export $(scontrol token lifespan=900)
-API=http://slurm-restapi.slurm:6820/slurm/v0.0.45
-curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" http://slurm-restapi.slurm:6820/openapi/v3 | grep -o '/slurm/v0\.0\.[0-9]*/ping' | sort -u
-curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" $API/ping/ | grep -E '"hostname"|"pinged"|"mode"'
-curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" $API/nodes/ | grep -E '"name"|"state"' | paste - - | head
-curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" -H "Content-Type: application/json" -X POST $API/job/submit -d '{
-  "job": {"name": "rest-hello", "partition": "l40s", "current_working_directory": "/shared/jobs",
-          "standard_output": "/shared/jobs/logs/rest-hello-%j.out",
-          "environment": ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
-          "nodes": "'$WORKERS'", "tasks": '$WORKERS'},
-  "script": "#!/bin/bash\nsrun bash -c \"echo \\$HOSTNAME\"\n"}' | grep -E '"job_id"|"error"'
+R="python3 /shared/jobs/slurm_rest.py"
+$R versions
+$R ping
+$R nodes
+$R submit $WORKERS
 sleep 15; cat /shared/jobs/logs/rest-hello-*.out
 EOF
 ```
 
-- Expect: `v0.0.45` listed; ping shows the controller `UP`/pinged; two nodes [W]; a `job_id`; output `l40s-0` and `l40s-1` [one line per worker]. If `v0.0.45` is missing, record the listed versions.
+- Expect: `v0.0.45` listed; ping shows `slurm-controller-0 UP primary` (record what it shows); two nodes [W], `IDLE`; a `job_id`; output `l40s-0` and `l40s-1` [one line per worker]. If `v0.0.45` is missing, record the listed versions.
 
 ## 13. Upgrade to 1.1.0
 

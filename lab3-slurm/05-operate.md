@@ -57,31 +57,29 @@ The blueprint still says `$WORKERS` replicas, and a later change to the workload
 
 ## Use the Slurm REST API
 
-`slurmrestd` exposes Slurm over HTTP, for portals, pipelines and schedulers that submit work programmatically. It authenticates each request with a JSON Web Token that `scontrol token` issues for the calling user. In the login pod:
+`slurmrestd` exposes Slurm over HTTP, for portals, pipelines and schedulers that submit work programmatically. It authenticates each request with a JSON Web Token that `scontrol token` issues for the calling user, sent in the `X-SLURM-USER-TOKEN` header.
+
+The login image has no `curl`, so the lab uses `slurm_rest.py`, a short Python client that needs only the standard library: each command is one HTTP call, which you can read in the script. In the login pod:
 
 ```bash
 export $(scontrol token lifespan=900)          # sets SLURM_JWT for 15 minutes
-API=http://slurm-restapi.slurm:6820/slurm/v0.0.45
-curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" $API/ping/ | grep -E '"hostname"|"pinged"|"mode"'
-curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" $API/nodes/ | grep -E '"name"|"state"' | paste - - | head
+R="python3 /shared/jobs/slurm_rest.py"
+$R versions                                    # GET /openapi/v3: the API versions on offer
+$R ping                                        # GET /slurm/v0.0.45/ping/
+$R nodes                                       # GET /slurm/v0.0.45/nodes/
 ```
 
-Submit a job over the API, one task on each node:
+```
+v0.0.45
+slurm-controller-0 UP primary
+l40s-0 IDLE
+l40s-1 IDLE
+```
+
+Submit a job over the API, one task on each node. The script sends `POST /slurm/v0.0.45/job/submit` with a JSON body: the partition, working directory, output file, node and task counts, and the batch script itself.
 
 ```bash
-curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" -H "Content-Type: application/json" \
-  -X POST $API/job/submit -d '{
-    "job": {
-      "name": "rest-hello",
-      "partition": "l40s",
-      "current_working_directory": "/shared/jobs",
-      "standard_output": "/shared/jobs/logs/rest-hello-%j.out",
-      "environment": ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
-      "nodes": "'$WORKERS'",
-      "tasks": '$WORKERS'
-    },
-    "script": "#!/bin/bash\nsrun bash -c \"echo \\$HOSTNAME\"\n"
-  }' | grep -E '"job_id"|"error"'
+$R submit $WORKERS
 squeue
 cat /shared/jobs/logs/rest-hello-*.out
 ```
