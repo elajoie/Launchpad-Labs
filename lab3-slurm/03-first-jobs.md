@@ -29,7 +29,10 @@ Then open a shell in the login pod with `kubectl -n slurm exec -it $LOGIN -- bas
 
 ```bash
 source /shared/jobs/cluster.env && echo "$WORKERS worker(s) x $GPUS_PER_WORKER GPU(s) = $TOTAL_GPUS GPU(s)"
+[[ $(scontrol show partition l40s -o) =~ TotalNodes=([0-9]+) ]]; echo "Slurm has ${BASH_REMATCH[1]} l40s node(s)"
 ```
+
+The two numbers of workers must match. If they don't, `cluster.env` comes from a different `configure.sh` run than the installed blueprint: run `./configure.sh` again with the size you installed, and copy the job files again.
 
 The setup job in chapter 4 downloads software, so check now that the Slurm nodes reach the internet. In the login pod:
 

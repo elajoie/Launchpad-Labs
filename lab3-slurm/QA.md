@@ -110,9 +110,10 @@ kubectl -n slurm exec $LOGIN -- mkdir -p /shared/jobs/data /shared/jobs/logs /sh
 for f in ~/lab3/jobs/*; do kubectl -n slurm exec -i $LOGIN -- sh -c "cat > /shared/jobs/$(basename $f)" < "$f"; done
 for f in ~/launchpad-labs/lab2-runai/notebooks/data/*.jsonl; do kubectl -n slurm exec -i $LOGIN -- sh -c "cat > /shared/jobs/data/$(basename $f)" < "$f"; done
 S "ls -l /shared/jobs /shared/jobs/data"
+S '[[ $(scontrol show partition l40s -o) =~ TotalNodes=([0-9]+) ]]; echo "cluster.env WORKERS=$WORKERS, Slurm l40s nodes=${BASH_REMATCH[1]}"'
 ```
 
-- Expect: 8 job files including `cluster.env`, `node.sh` and `slurm_rest.py`; `triage-train.jsonl` and `triage-eval.jsonl`; `S 'echo $WORKERS $GPUS_PER_WORKER $TOTAL_GPUS'` prints the size.
+- Expect: 8 job files including `cluster.env`, `node.sh` and `slurm_rest.py`; `triage-train.jsonl` and `triage-eval.jsonl`; `S 'echo $WORKERS $GPUS_PER_WORKER $TOTAL_GPUS'` prints the size. The two node counts match.
 
 ## 7. Batch job and queueing
 

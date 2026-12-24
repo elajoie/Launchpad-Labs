@@ -52,6 +52,10 @@ def main():
             print(n.get("name"), ",".join(n.get("state", [])))
     elif cmd == "submit":
         nodes = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+        # A job that asks for more nodes than the partition has waits forever (PartitionNodeLimit).
+        have = [n for n in call(api + "/nodes/").get("nodes", []) if "l40s" in (n.get("partitions") or [])]
+        if have and nodes > len(have):
+            sys.exit("error: {} nodes requested, partition l40s has {}; check WORKERS in /shared/jobs/cluster.env".format(nodes, len(have)))
         job = {
             "job": {
                 "name": "rest-hello",

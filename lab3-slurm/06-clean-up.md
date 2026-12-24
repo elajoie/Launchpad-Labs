@@ -68,6 +68,7 @@ kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
 | REST calls return `401` or `Authentication failure` | Missing or expired token | Run `export $(scontrol token lifespan=900)` again |
 | REST calls return `404` | Wrong API version | `python3 /shared/jobs/slurm_rest.py versions` lists the versions; set `SLURM_REST_VERSION` to one of them |
 | Namespace `slurm` stuck `Terminating` | Slurm resources kept their finalizers after the operator was removed | `kubectl -n slurm get controllers,nodesets,loginsets,restapis -o name \| xargs -r kubectl -n slurm patch --type merge -p '{"metadata":{"finalizers":null}}'` |
+| A job stays `PD` with reason `PartitionNodeLimit` | It asks for more nodes than partition `l40s` has, usually because `/shared/jobs/cluster.env` is from another `configure.sh` run than the installed blueprint | Cancel it; run `./configure.sh` with the installed size and copy the job files again (chapter 3) |
 
 ## References
 
