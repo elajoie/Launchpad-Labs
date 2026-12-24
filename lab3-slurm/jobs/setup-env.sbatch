@@ -17,7 +17,7 @@ export HF_HOME=/shared/hf-cache
 UV_VERSION=0.14.0
 
 echo "== $HOSTNAME: $(nvidia-smi -L)"
-# The slurmd image has no curl or tar, but it has the system python3 (3.6 on SLES 15 SP7):
+# The slurmd image has no curl or tar, but it has python3 (3.11):
 # download and unpack uv with its standard library.
 if [ ! -x /shared/uv/uv ]; then
   mkdir -p /shared/uv

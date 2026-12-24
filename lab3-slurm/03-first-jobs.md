@@ -31,6 +31,19 @@ Then open a shell in the login pod with `kubectl -n slurm exec -it $LOGIN -- bas
 source /shared/jobs/cluster.env && echo "$WORKERS worker(s) x $GPUS_PER_WORKER GPU(s) = $TOTAL_GPUS GPU(s)"
 ```
 
+The setup job in chapter 4 downloads software, so check now that the Slurm nodes reach the internet. In the login pod:
+
+```bash
+srun python3 -c "
+import urllib.request as u
+for url in ('https://github.com', 'https://pypi.org/simple/', 'https://download.pytorch.org/whl/cu128/torch/', 'https://huggingface.co/api/models/Qwen/Qwen2.5-1.5B-Instruct'):
+    try: print(u.urlopen(url, timeout=15).status, url)
+    except Exception as e: print('FAIL', url, e)
+"
+```
+
+Each line should start with `200`.
+
 ## Inspect the nodes
 
 In the login pod:
