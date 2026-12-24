@@ -231,7 +231,7 @@ S "srun --gres=gpu:1 nvidia-smi -L"
 ## 14. Clean up
 
 ```bash
-kubectl -n slurm exec $LOGIN -- tar -C /shared -czf - runs jobs/logs > lab3-results.tgz; ls -lh lab3-results.tgz
+kubectl -n slurm exec slurm-worker-l40s-0 -c slurmd -- python3 -c 'import sys, tarfile; t = tarfile.open(fileobj=sys.stdout.buffer, mode="w|gz"); [t.add("/shared/" + p, arcname=p) for p in ("runs", "jobs/logs")]; t.close()' > lab3-results.tgz; ls -lh lab3-results.tgz
 S "scancel --user=root"
 ```
 

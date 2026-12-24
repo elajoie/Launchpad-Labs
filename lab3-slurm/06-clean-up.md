@@ -6,7 +6,7 @@ Deleting the workload deletes `slurm-shared`, with the Python environment, the m
 
 ```bash
 LOGIN=$(kubectl -n slurm get pods -o name | grep slurm-login | head -1)
-kubectl -n slurm exec $LOGIN -- tar -C /shared -czf - runs jobs/logs > lab3-results.tgz
+kubectl -n slurm exec slurm-worker-l40s-0 -c slurmd -- python3 -c 'import sys, tarfile; t = tarfile.open(fileobj=sys.stdout.buffer, mode="w|gz"); [t.add("/shared/" + p, arcname=p) for p in ("runs", "jobs/logs")]; t.close()' > lab3-results.tgz
 ls -lh lab3-results.tgz
 ```
 
@@ -59,7 +59,8 @@ kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
 | `sinfo` shows nodes `down` or `unk` | `slurmd` pods not Running, or not registered yet | `kubectl -n slurm logs slurm-worker-l40s-0 -c slurmd --tail=50` |
 | Jobs stay `PD` with reason `ReqNodeNotAvail` or `Resources` | Nodes drained or busy | `sinfo -R` shows why; `scontrol update nodename=<node> state=resume` |
 | `srun --gres=gpu:1` fails with `Invalid generic resource (gres) specification` | `GresTypes` or the NodeSet's `Gres` missing | Check `scontrol show config \| grep GresTypes` and `scontrol show node l40s-0 \| grep Gres` |
-| Setup job fails at `curl` or `tar` | Not in the `slurmd` image, or no egress to `github.com` | Check egress; as a fallback, run the same steps in the login pod |
+| Setup job fails while downloading uv, Python or packages | No egress from the pods to `github.com`, `pypi.org`, `download.pytorch.org` or `huggingface.co`. The `slurmd` image has no `curl` or `tar`; the job uses its `python3` instead | Check egress, for example `srun python3 -c "import urllib.request; print(urllib.request.urlopen('https://pypi.org', timeout=10).status)"` |
+| `execve(): hostname: No such file or directory` | The `slurmd` image is minimal: no `hostname`, `ip`, `curl` or `tar` | Use bash built-ins, such as `$HOSTNAME`, and the image's `python3` |
 | Setup job fails downloading PyTorch | No egress to `download.pytorch.org` or `pypi.org`, or the shared volume is full | Check egress and `df -h /shared`; rerun, uv resumes from its cache |
 | `torch.cuda.is_available()` is `False` on an `l40s` node | The job ran without `--gres=gpu:N`, or the driver is older than 570 for CUDA 12.8 | Ask for the GPU; check `nvidia-smi` on the host |
 | Multi-GPU job hangs at the start, or `NCCL WARN … Connection refused` | The rendezvous port or the pod network between the pods is blocked, for example by a NetworkPolicy | Check `kubectl -n slurm get networkpolicy`; rerun with `NCCL_DEBUG=INFO` in `train-ddp.sbatch` |
