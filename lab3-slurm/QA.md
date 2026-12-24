@@ -7,7 +7,10 @@ Raw steps for QA. Run in order in the LaunchPad System Console. `UI:` lines are 
 ```bash
 export LAB_BRANCH=main             # set a branch name to test unmerged changes
 export WORKERS=2 GPUS_PER_WORKER=1 # cluster size: 1 1 for a single-GPU run, 1 2 for one node with two GPUs
+export BIND=                       # empty: GPU binding on (default); --no-bind to test counting only
 ```
+
+- Multi-server cluster (GPU VMs or bare-metal RKE2): use `./configure.sh per-node $BIND` in step 2 instead, then `source ~/lab3/jobs/cluster.env` to set WORKERS and GPUS_PER_WORKER.
 
 - Single-GPU run (`1 1`): skip the second training run in step 9, step 10 and the `l40s-1` checks; expectations below are written for `2 1`, with the general rule in brackets.
 
@@ -39,13 +42,13 @@ rm -rf ~/launchpad-labs ~/lab3
 git clone -b "$LAB_BRANCH" https://github.com/elajoie/Launchpad-Labs.git ~/launchpad-labs
 git -C ~/launchpad-labs rev-parse --short HEAD
 cp -r ~/launchpad-labs/lab3-slurm ~/lab3 && ls ~/lab3/blueprints ~/lab3/jobs
-cd ~/lab3 && ./configure.sh $WORKERS $GPUS_PER_WORKER && cd ~
+cd ~/lab3 && ./configure.sh $WORKERS $GPUS_PER_WORKER $BIND && cd ~
 source ~/lab3/jobs/cluster.env && echo $WORKERS $GPUS_PER_WORKER $TOTAL_GPUS
 grep -n 'lab-size' ~/lab3/blueprints/*.yaml
 ~/lab3/configure.sh 0 1; echo "exit $?"
 ```
 
-- Expect: namespace labeled; two blueprints; `cluster.env env.sh hello.sbatch setup-env.sbatch train-ddp.sbatch train_lora_ddp.py`; configure prints the size; the `lab-size` lines show `replicas: $WORKERS`, `nvidia.com/gpu: $GPUS_PER_WORKER`, `gpu:$GPUS_PER_WORKER`, CPUs 6×G, memory 24×G GiB in both files; `0 1` is refused with exit 1 and changes nothing.
+- Expect: namespace labeled; two blueprints; `cluster.env env.sh hello.sbatch setup-env.sbatch train-ddp.sbatch train_lora_ddp.py`; configure prints the size; the `lab-size` lines show `replicas: $WORKERS`, `nvidia.com/gpu: $GPUS_PER_WORKER`, `gpu:$GPUS_PER_WORKER`, CPUs 6×G, memory 24×G GiB in both files; `oversubscribeNode: true` on LaunchPad [false when every worker gets its own GPU server]; `lab-bind` lines active (commented with `#~` for `--no-bind`); `cluster.env` has `GPU_BINDING=on` [off]; `0 1` is refused with exit 1 and changes nothing.
 
 ## 3. Install 1.0.0
 
@@ -64,8 +67,15 @@ kubectl -n slurm get pods -w
 kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd \
   -o custom-columns=POD:.metadata.name,GPU:.spec.containers[*].resources.limits.nvidia\\.com/gpu,NODE:.spec.nodeName
 kubectl -n slurm get pvc
+kubectl -n slurm get configmap -o name | grep -i config
+kubectl -n slurm get configmap slurm-config-extra -o jsonpath='{.data.gres\.conf}{.data.cgroup\.conf}'
+for p in $(kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -o name | grep l40s); do
+  echo "== $p"; kubectl -n slurm exec $p -c slurmd -- sh -c 'nvidia-smi -L; ls /dev/nvidia[0-9]*'
+done
+kubectl -n slurm logs slurm-worker-l40s-0 -c slurmd | grep -i -E 'gres|gpu|cgroup' | head -20
 ```
 
+- Expect (binding): `gres.conf` `AutoDetect=nvidia` and `cgroup.conf` with `ConstrainDevices=yes` (from ConfigMap `slurm-config-extra`; record the name if it differs); each slurmd pod lists exactly its limit of GPUs, no UUID in two pods; slurmd log shows the GPU found by AutoDetect and no cgroup errors. If a pod lists more GPUs than its limit, record it: binding is unsafe for that layout (use `per-node` or `--no-bind`). If slurmd fails on cgroups or `gpu/nvidia`, record the log lines and retest with `--no-bind`.
 - Expect: operator and webhook Running; 6 CRDs; `slurm-controller-0`, `slurm-login-lab-…`, `slurm-restapi-…`, `slurm-worker-l40s-0`, `slurm-worker-l40s-1` [WORKERS pods] Running; each worker GPU 1 [GPUS_PER_WORKER]; `slurm-shared` Bound (RWX, nfs-client); workload **Active**.
 
 ## 4. Login and nodes
@@ -87,9 +97,11 @@ S srun hostname
 S srun --nodes=$WORKERS hostname
 S srun --gres=gpu:1 nvidia-smi -L
 S srun --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER nvidia-smi -L
+S 'srun --gres=gpu:1 bash -c "echo \$(hostname) CUDA_VISIBLE_DEVICES=\$CUDA_VISIBLE_DEVICES; nvidia-smi -L"'
+S "scontrol show node -d l40s-0 | grep -i gres"
 ```
 
-- Expect: hostnames `l40s-0` / `l40s-1` [l40s-0 … l40s-(W−1)]; one L40S per node [G per node]; two different GPU UUIDs in the last command [TOTAL_GPUS, each once].
+- Expect: hostnames `l40s-0` / `l40s-1` [l40s-0 … l40s-(W−1)]; one L40S per node [G per node]; two different GPU UUIDs in the fourth command [TOTAL_GPUS, each once]; binding: the one-GPU job sees exactly one GPU and `CUDA_VISIBLE_DEVICES` is set, node Gres lists the detected GPU type and index [--no-bind: the job sees all of its node's GPUs, variable empty].
 
 ## 6. Copy job files
 
@@ -115,7 +127,7 @@ kubectl -n slurm exec slurm-worker-l40s-0 -c slurmd -- ps -eo pid,user,args | gr
 sleep 150; S "cat /shared/jobs/logs/array-*.out; squeue"
 ```
 
-- Expect: hello output with 2 [WORKERS] tasks on `l40s-0` and `l40s-1`, one GPU each [G each]; `sleep3` [sleep(T+1)] `PD (Resources)` while 2 [TOTAL_GPUS] run; no new pods for jobs; 6 array lines across both nodes [all workers]; empty queue at the end. Record whether two one-GPU jobs on a two-GPU worker get different GPUs (`1 2` only).
+- Expect: hello output with 2 [WORKERS] tasks on `l40s-0` and `l40s-1`, one GPU each [G each]; `sleep3` [sleep(T+1)] `PD (Resources)` while 2 [TOTAL_GPUS] run; no new pods for jobs; 6 array lines across both nodes [all workers]; empty queue at the end. `1 2` or `per-node` with binding: check `S 'srun -N1 --gres=gpu:1 nvidia-smi -L & srun -N1 --gres=gpu:1 nvidia-smi -L; wait'` lists two different UUIDs.
 
 ## 8. Shared environment
 
@@ -131,7 +143,7 @@ S "du -sh /shared/venv /shared/hf-cache"
 ## 9. Training: one GPU, then every GPU
 
 ```bash
-S 'cd /shared/jobs && NPROC=1 sbatch --nodes=1 --gres=gpu:$GPUS_PER_WORKER train-ddp.sbatch'
+S 'cd /shared/jobs && NPROC=1 sbatch --nodes=1 --gres=gpu:1 train-ddp.sbatch'
 S squeue                                          # wait until finished
 S 'cd /shared/jobs && sbatch --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER train-ddp.sbatch'   # skip for 1 1
 S squeue                                          # NODELIST l40s-[0-1]

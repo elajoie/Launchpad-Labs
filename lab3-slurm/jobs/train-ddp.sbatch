@@ -10,8 +10,8 @@
 
 # Data-parallel LoRA fine-tuning: one torchrun agent per Slurm node, one process per GPU it sees.
 # Size it to the cluster at submit time: sbatch --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER train-ddp.sbatch
-# NPROC=1 limits it to one GPU per node (the job still takes whole workers: without a
-# gres.conf, Slurm does not bind GPUs, so a second job on the same worker would share GPU 0).
+# With GPU binding (the default, see configure.sh) each node's processes see only the job's GPUs.
+# NPROC=N caps the processes per node; needed with --no-bind, where a job sees all GPUs of a node.
 set -euo pipefail
 source /shared/jobs/env.sh
 

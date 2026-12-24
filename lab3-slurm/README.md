@@ -8,7 +8,7 @@ NVIDIA LaunchPad lab: package the Slinky charts (developed by SchedMD, now part 
 | `blueprints/slurm-gpu-1.0.0.yaml` | Operator plus a Slurm cluster: NodeSet `l40s` (2 × 1 GPU by default), login pod, REST API, shared `/shared` volume |
 | `blueprints/slurm-gpu-1.1.0.yaml` | Adds NodeSet `cpu` (2 CPU-only nodes, partition `cpu`) for the upgrade exercise |
 | `jobs/hello.sbatch` | Two-node smoke test |
-| `configure.sh`, `jobs/cluster.env` | Sets the cluster size, workers × GPUs per worker, in both blueprints, and records it for the jobs: `./configure.sh 1 1` runs the lab on one GPU |
+| `configure.sh`, `jobs/cluster.env` | Sets the cluster size, workers × GPUs per worker, and GPU binding in both blueprints, and records it for the jobs: `./configure.sh 1 1` runs the lab on one GPU, `./configure.sh per-node` gives one Slurm node per GPU server (VMs, bare-metal RKE2) |
 | `jobs/setup-env.sbatch`, `jobs/env.sh` | Builds Python 3.12, PyTorch 2.9.1 (CUDA 12.8) and the Hugging Face libraries on `/shared`, and caches the model |
 | `jobs/train-ddp.sbatch`, `jobs/train_lora_ddp.py` | Multi-node LoRA fine-tuning with `srun` + `torchrun` over NCCL; uses Lab 2's dataset |
 | `QA.md` | Raw steps for QA testing |

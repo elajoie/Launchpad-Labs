@@ -22,11 +22,13 @@ Slurm nodes register themselves when their pod starts ("dynamic nodes"), so scal
 
 The blueprint installs the operator first, then the cluster. The operator turns the cluster's custom resources into pods. You submit work from the login pod, or through `slurmrestd`; `slurmctld` schedules it onto the two Slurm nodes, and every Slurm pod mounts the shared volume at `/shared`. The controller keeps its own small state volume, not shown.
 
-**Two Slurm nodes, one GPU each.** The server is one Kubernetes node with two GPUs. Running two `slurmd` pods with one GPU each, instead of one pod with both, gives you a real two-node Slurm cluster: multi-node jobs, a rendezvous between nodes, and gradients averaged over the network. The blueprint sets `oversubscribeNode: true`, which lets both pods share one Kubernetes node; on a real cluster you leave it off, so each Slurm node gets its own server.
+**Two Slurm nodes, one GPU each.** The server is one Kubernetes node with two GPUs. Running two `slurmd` pods with one GPU each, instead of one pod with both, gives you a real two-node Slurm cluster: multi-node jobs, a rendezvous between nodes, and gradients averaged over the network. The blueprint sets `oversubscribeNode: true`, which lets both pods share one Kubernetes node. On a cluster of GPU servers, VMs or bare-metal RKE2, the usual layout is one Slurm node per server with all its GPUs, as Nebius Soperator does; chapter 2 sets that up with `./configure.sh per-node`.
 
 **Other sizes.** Chapter 2 sizes the cluster with one command: the number of workers (Slurm nodes) and the GPUs each one gets. Two workers with one GPU each is the default and what this guide shows; one worker with one GPU runs the whole lab on a single GPU, without the multi-node parts.
 
 **GPUs as GRES.** Slurm calls GPUs *generic resources* (GRES). Each `slurmd` pod asks Kubernetes for `nvidia.com/gpu: 1`, so the NVIDIA GPU Operator's device plugin gives it one L40S, and the NodeSet tells Slurm the node has `gpu:1`. Jobs then ask Slurm for GPUs with `--gres=gpu:1`.
+
+**GPU binding.** Counting GPUs is not enough on a node with several: Slurm must also give each job its own. The blueprint turns this on, as Soperator and the Slinky documentation do: `gres.conf` has `AutoDetect=nvidia`, so `slurmd` finds each GPU through the NVIDIA driver, and `cgroup.conf` has `ConstrainDevices=yes` with the `task/cgroup` plugin, so a job can open only the GPUs Slurm allocated to it and sees them as `CUDA_VISIBLE_DEVICES`. Two one-GPU jobs on a two-GPU node then run on different GPUs.
 
 **A shared file system.** HPC clusters share home and project directories across nodes. Every Slurm pod mounts the `slurm-shared` volume at `/shared`, which holds the job scripts, the Python environment, the model cache and the job output.
 

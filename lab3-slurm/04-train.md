@@ -38,17 +38,17 @@ Open `train-ddp.sbatch`:
 - **`#SBATCH --nodes=2 --ntasks-per-node=1 --gres=gpu:1`**: the default size, two nodes with one GPU each. You override it at submit time with the values from `cluster.env`.
 - **Rendezvous**: the first node of the allocation, from `scontrol show hostnames`, hosts it. `srun hostname -i` on that node returns its pod IP address.
 - **NCCL settings**: the Slurm nodes are pods, so NVIDIA NCCL moves gradients over the pod network with TCP sockets. InfiniBand, GPU peer-to-peer and shared memory are switched off.
-- **`srun torchrun …`**: `srun` starts one `torchrun` agent per node; each starts one training process per GPU it sees (`--nproc_per_node=gpu`), or `NPROC` processes when you set it. PyTorch's `c10d` rendezvous connects them into one job.
+- **`srun torchrun …`**: `srun` starts one `torchrun` agent per node; each starts one training process per GPU the job was given (`--nproc_per_node=gpu`), or `NPROC` processes when you set it. PyTorch's `c10d` rendezvous connects them into one job.
 
 `train_lora_ddp.py` loads the model, adds LoRA adapters, and trains with Hugging Face Trainer, which wraps the model in `DistributedDataParallel`. Each step, every GPU trains on its own 8 tickets and NCCL averages the LoRA gradients, so two GPUs take half as many steps per epoch. At the end, rank 0 scores the adapter on the 60 held-out tickets and saves it under `/shared/runs`.
 
 ## Train on one GPU
 
-Command-line options override the script's `#SBATCH` lines. The job takes one whole worker, and `NPROC=1` makes it use one of its GPUs. In the login pod:
+Command-line options override the script's `#SBATCH` lines. The job asks for one node and one GPU; with GPU binding, it sees only that GPU. `NPROC=1` keeps it to one process when binding is off, and does nothing otherwise. In the login pod:
 
 ```bash
 source /shared/jobs/cluster.env && cd /shared/jobs
-NPROC=1 sbatch --nodes=1 --gres=gpu:$GPUS_PER_WORKER train-ddp.sbatch
+NPROC=1 sbatch --nodes=1 --gres=gpu:1 train-ddp.sbatch
 squeue
 ```
 

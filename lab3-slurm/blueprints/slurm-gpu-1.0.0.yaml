@@ -11,12 +11,18 @@
 #   2. slurm           -> one Slurm cluster, namespace slurm
 #                         dependsOn: slurm-operator (its CRDs and webhook)
 #
-# LaunchPad sizing: one Kubernetes node with 2 x L40S 48 GB.
+# Default sizing (LaunchPad: one Kubernetes node with 2 x L40S 48 GB):
 #   NodeSet "l40s": 2 slurmd pods, 1 GPU each -> 2 Slurm nodes, l40s-0 and
-#   l40s-1, in partition "l40s". The lines marked "lab-size" are set by
-#   ../configure.sh: e.g. ./configure.sh 1 1 for a single-GPU QA run. oversubscribeNode lets both pods share the one
-#   Kubernetes node; on a real cluster leave it off so each Slurm node gets
-#   its own server.
+#   l40s-1, in partition "l40s".
+# The lines marked "lab-size" and "lab-bind" are set by ../configure.sh, for
+# example ./configure.sh 1 1 (one GPU) or ./configure.sh per-node (one Slurm
+# node per GPU server with all its GPUs, for VMs and bare-metal RKE2).
+#   * oversubscribeNode: true lets several slurmd pods share one Kubernetes
+#     node; configure.sh sets false when every worker fits on its own node.
+#   * GPU binding ("lab-bind" lines): gres.conf AutoDetect=nvidia finds each
+#     GPU, and cgroup.conf ConstrainDevices=yes with task/cgroup gives a job
+#     only the GPUs Slurm allocated to it. ./configure.sh --no-bind turns it
+#     off: GPUs are then only counted.
 #
 # PREREQUISITES (before installing):
 #   * cert-manager (the operator's webhook certificate)
@@ -86,6 +92,16 @@ spec:
           extraConfMap:
             GresTypes:
               - gpu
+            TaskPlugin:              # lab-bind
+              - task/cgroup          # lab-bind
+              - task/affinity        # lab-bind
+
+        # GPU binding. Without these files GPUs are only counted: a job sees
+        # every GPU of its Slurm node. AutoDetect=nvidia reads the GPUs from
+        # the driver's device files (Slurm 24.11+, no NVML library needed).
+        configFiles:                 # lab-bind
+          gres.conf: "AutoDetect=nvidia\n"   # lab-bind
+          cgroup.conf: "CgroupPlugin=cgroup/v2\nIgnoreSystemd=yes\nConstrainCores=yes\nConstrainRAMSpace=yes\nConstrainDevices=yes\nConstrainSwapSpace=no\n"   # lab-bind
 
         # One login pod: sackd plus the Slurm client commands. LaunchPad has
         # no load balancer, so keep the Service internal; you use kubectl exec.
@@ -105,14 +121,13 @@ spec:
               spec:
                 type: ClusterIP
 
-        # Two Slurm nodes, one L40S each. Slurm reads CPUs and memory from the
-        # pod limits and the GPU count from Gres. Without a gres.conf the GPU is
-        # a counted resource: each pod only sees the one GPU Kubernetes gave it.
+        # Slurm nodes with GPUs (two with one L40S each by default). Slurm reads
+        # CPUs and memory from the pod limits and the GPU count from Gres.
         nodesets:
           l40s:
             enabled: true
             replicas: 2                 # lab-size: WORKERS
-            oversubscribeNode: true
+            oversubscribeNode: true     # lab-size: OVERSUBSCRIBE
             slurmd:
               resources:
                 limits:
@@ -132,6 +147,14 @@ spec:
                 State: UP
                 MaxTime: UNLIMITED
             podSpec:
+              # GPU servers only (label from NVIDIA GPU Feature Discovery,
+              # part of the GPU Operator), including tainted GPU nodes.
+              nodeSelector:
+                nvidia.com/gpu.present: "true"
+              tolerations:
+                - key: nvidia.com/gpu
+                  operator: Exists
+                  effect: NoSchedule
               volumes:
                 - name: shared
                   persistentVolumeClaim:
