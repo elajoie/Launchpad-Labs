@@ -14,10 +14,10 @@
 # NPROC=N caps the processes per node; needed with --no-bind, where a job sees all GPUs of a node.
 set -euo pipefail
 source /shared/jobs/env.sh
+source /shared/jobs/node.sh
 
-# The first node of the allocation hosts the rendezvous.
-head_node=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n1)
-export MASTER_ADDR=$(srun --nodes=1 --ntasks=1 -w "$head_node" hostname -i | awk '{print $1}')
+# The batch script runs on the first node of the allocation, which hosts the rendezvous.
+export MASTER_ADDR=$(pod_ip)
 export MASTER_PORT=29500
 
 # The Slurm nodes are pods: NCCL talks over the pod network (TCP sockets), not

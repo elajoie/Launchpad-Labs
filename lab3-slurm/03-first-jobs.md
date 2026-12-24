@@ -48,11 +48,11 @@ Each Slurm node has the CPUs and memory from its pod limits, 6 CPUs and about 24
 `srun` runs a command as a job step and waits for it. In the login pod:
 
 ```bash
-srun hostname                                                   # one task, on whichever node is free
-srun --nodes=$WORKERS hostname                                  # one task on each node
+srun bash -c 'echo $HOSTNAME'                                   # one task, on whichever node is free
+srun --nodes=$WORKERS bash -c 'echo $HOSTNAME'                  # one task on each node
 srun --gres=gpu:1 nvidia-smi -L                                 # a job that asks for one GPU
 srun --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER nvidia-smi -L # every GPU, node by node
-srun --gres=gpu:1 bash -c 'echo "$(hostname): CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES"'
+srun --gres=gpu:1 bash -c 'echo "$HOSTNAME: CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES"'
 ```
 
 The fourth command lists each GPU UUID once: each Slurm node sees only the GPUs Kubernetes gave its pod. On a worker with two GPUs, the third command lists one of them: GPU binding gives the job only the GPU it asked for. With `--no-bind`, it lists both, because Slurm then counts GPUs but does not hide the ones a job didn't ask for. The last command shows the GPU index Slurm gave the job; with binding off, `CUDA_VISIBLE_DEVICES` stays empty.
@@ -111,7 +111,7 @@ A **job array** submits many similar tasks at once. Slurm runs as many as fit, o
 
 ```bash
 sbatch --array=0-5 --gres=gpu:1 --output=/shared/jobs/logs/array-%A_%a.out \
-  --wrap 'echo "task $SLURM_ARRAY_TASK_ID on $(hostname)"; sleep 20'
+  --wrap 'echo "task $SLURM_ARRAY_TASK_ID on $HOSTNAME"; sleep 20'
 squeue
 ```
 

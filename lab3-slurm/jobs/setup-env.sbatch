@@ -16,7 +16,7 @@ export UV_INSTALL_DIR=/shared/uv UV_PYTHON_INSTALL_DIR=/shared/python UV_CACHE_D
 export HF_HOME=/shared/hf-cache
 UV_VERSION=0.14.0
 
-echo "== $(hostname): $(nvidia-smi -L)"
+echo "== $HOSTNAME: $(nvidia-smi -L)"
 if [ ! -x /shared/uv/uv ]; then
   mkdir -p /shared/uv
   curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz" \

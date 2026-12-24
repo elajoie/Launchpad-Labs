@@ -93,11 +93,11 @@ S "scontrol show node l40s-0 | grep -E 'NodeName|CPUTot|RealMemory|Gres|State'"
 ## 5. Interactive jobs
 
 ```bash
-S srun hostname
-S srun --nodes=$WORKERS hostname
+S 'srun bash -c "echo \$HOSTNAME"'
+S 'srun --nodes=$WORKERS bash -c "echo \$HOSTNAME"'
 S srun --gres=gpu:1 nvidia-smi -L
 S srun --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER nvidia-smi -L
-S 'srun --gres=gpu:1 bash -c "echo \$(hostname) CUDA_VISIBLE_DEVICES=\$CUDA_VISIBLE_DEVICES; nvidia-smi -L"'
+S 'srun --gres=gpu:1 bash -c "echo \$HOSTNAME CUDA_VISIBLE_DEVICES=\$CUDA_VISIBLE_DEVICES; nvidia-smi -L"'
 S "scontrol show node -d l40s-0 | grep -i gres"
 ```
 
@@ -121,7 +121,7 @@ S 'cd /shared/jobs && sbatch --nodes=$WORKERS --gres=gpu:$GPUS_PER_WORKER hello.
 sleep 20; S "cat /shared/jobs/logs/hello-*.out"
 S 'for i in $(seq 1 $((TOTAL_GPUS + 1))); do sbatch --job-name=sleep$i --gres=gpu:1 --output=/shared/jobs/logs/%x-%j.out --wrap "sleep 120"; done; squeue'
 S 'squeue --start; scancel --name=sleep$((TOTAL_GPUS + 1)); squeue'
-S "sbatch --array=0-5 --gres=gpu:1 --output=/shared/jobs/logs/array-%A_%a.out --wrap 'echo task \$SLURM_ARRAY_TASK_ID on \$(hostname); sleep 20'"
+S "sbatch --array=0-5 --gres=gpu:1 --output=/shared/jobs/logs/array-%A_%a.out --wrap 'echo task \$SLURM_ARRAY_TASK_ID on \$HOSTNAME; sleep 20'"
 kubectl -n slurm get pods
 kubectl -n slurm exec slurm-worker-l40s-0 -c slurmd -- ps -eo pid,user,args | grep -E 'slurmstepd|sleep'
 sleep 150; S "cat /shared/jobs/logs/array-*.out; squeue"
@@ -194,7 +194,7 @@ curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" -H "Content-Type: application/json" 
           "standard_output": "/shared/jobs/logs/rest-hello-%j.out",
           "environment": ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
           "nodes": "'$WORKERS'", "tasks": '$WORKERS'},
-  "script": "#!/bin/bash\nsrun hostname\n"}' | grep -E '"job_id"|"error"'
+  "script": "#!/bin/bash\nsrun bash -c \"echo \\$HOSTNAME\"\n"}' | grep -E '"job_id"|"error"'
 sleep 15; cat /shared/jobs/logs/rest-hello-*.out
 EOF
 ```
@@ -220,7 +220,7 @@ kubectl -n $WL_NS patch aiworkloads.ai-factory.suse.com $WL --type merge \
 kubectl -n slurm get nodesets
 kubectl -n slurm get pods -l app.kubernetes.io/name=slurmd -w
 S sinfo
-S srun --partition=cpu --nodes=2 hostname
+S 'srun --partition=cpu --nodes=2 bash -c "echo \$HOSTNAME"'
 S "srun --partition=cpu /shared/venv/bin/python -c 'import torch; print(\"CUDA available:\", torch.cuda.is_available())'"
 S "srun --gres=gpu:1 nvidia-smi -L"
 ```

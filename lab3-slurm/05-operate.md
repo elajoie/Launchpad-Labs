@@ -80,7 +80,7 @@ curl -s -H "X-SLURM-USER-TOKEN: $SLURM_JWT" -H "Content-Type: application/json" 
       "nodes": "'$WORKERS'",
       "tasks": '$WORKERS'
     },
-    "script": "#!/bin/bash\nsrun hostname\n"
+    "script": "#!/bin/bash\nsrun bash -c \"echo \\$HOSTNAME\"\n"
   }' | grep -E '"job_id"|"error"'
 squeue
 cat /shared/jobs/logs/rest-hello-*.out
@@ -115,7 +115,7 @@ In the login pod:
 
 ```bash
 sinfo
-srun --partition=cpu --nodes=2 hostname
+srun --partition=cpu --nodes=2 bash -c 'echo $HOSTNAME'
 srun --partition=cpu /shared/venv/bin/python -c 'import torch; print("CUDA available:", torch.cuda.is_available())'
 ```
 

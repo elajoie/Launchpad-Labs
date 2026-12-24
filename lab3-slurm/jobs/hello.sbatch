@@ -9,4 +9,4 @@
 
 # One task on each Slurm node (two by default; sbatch --nodes=$WORKERS overrides it). Each prints where it runs and the GPU it sees.
 echo "Job $SLURM_JOB_ID: $SLURM_NNODES nodes ($SLURM_JOB_NODELIST), partition $SLURM_JOB_PARTITION"
-srun bash -c 'echo "task $SLURM_PROCID on $(hostname) ($(hostname -i | cut -d" " -f1)): $(nvidia-smi -L)"'
+srun bash -c 'source /shared/jobs/node.sh; echo "task $SLURM_PROCID on $HOSTNAME ($(pod_ip)): $(nvidia-smi -L)"'
