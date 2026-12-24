@@ -4,6 +4,8 @@ Slurm is the scheduler most HPC and AI training clusters run on: users log in, w
 
 In this lab you package those charts as a SUSE AI Factory blueprint, install a Slurm cluster whose two Slurm nodes each own one NVIDIA L40S, and use it the way a research team would: from a login node, with `srun`, `sbatch` and `squeue`. You finish by fine-tuning a model with LoRA across both nodes, with PyTorch data parallelism over NCCL, the same task you ran interactively under Run:ai in [Lab 2](../lab2-runai/overview.md).
 
+![How the lab's components fit together on one LaunchPad server](assets/slurm-architecture.png)
+
 Allow about 90–120 minutes. You should be comfortable with Kubernetes and `kubectl`; no Slurm experience is needed.
 
 ## At a glance

@@ -4,7 +4,7 @@ NVIDIA LaunchPad lab: package the Slinky charts (developed by SchedMD, now part 
 
 | Path | What it is |
 | --- | --- |
-| `overview.md`, `01-plan.md` … `06-clean-up.md`, `_sidebar.md`, `_coverpage.md` | The LaunchPad lab guide (Docsify pages) |
+| `overview.md`, `01-plan.md` … `06-clean-up.md`, `_sidebar.md`, `_coverpage.md`, `assets/` | The LaunchPad lab guide (Docsify pages) |
 | `blueprints/slurm-gpu-1.0.0.yaml` | Operator plus a Slurm cluster: NodeSet `l40s` (2 × 1 GPU), login pod, REST API, shared `/shared` volume |
 | `blueprints/slurm-gpu-1.1.0.yaml` | Adds NodeSet `cpu` (2 CPU-only nodes, partition `cpu`) for the upgrade exercise |
 | `jobs/hello.sbatch` | Two-node smoke test |

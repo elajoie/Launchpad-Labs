@@ -18,16 +18,9 @@ Slurm nodes register themselves when their pod starts ("dynamic nodes"), so scal
 
 ## What you will build
 
-```
- SUSE AI Factory blueprint "Slurm on Kubernetes (2 GPU)"
- ├── 1. slurm-operator  (namespace slinky)   operator + webhook + CRDs
- └── 2. slurm           (namespace slurm)    dependsOn: slurm-operator
-       ├── slurm-controller-0        slurmctld, partition l40s (default)
-       ├── slurm-worker-l40s-0/-1    slurmd, 6 CPUs, 24 GiB, 1 × L40S each
-       ├── slurm-login-lab-…         where you run srun / sbatch
-       ├── slurm-restapi-…           slurmrestd
-       └── PVC slurm-shared (RWX, nfs-client) mounted at /shared everywhere
-```
+![The AI Factory blueprint installs the Slurm operator in namespace slinky, then the Slurm cluster in namespace slurm: login pod, slurmctld and slurmrestd, two Slurm nodes with one L40S each, and a shared volume](assets/slurm-architecture.png)
+
+The blueprint installs the operator first, then the cluster. The operator turns the cluster's custom resources into pods. You submit work from the login pod, or through `slurmrestd`; `slurmctld` schedules it onto the two Slurm nodes, and every Slurm pod mounts the shared volume at `/shared`. The controller keeps its own small state volume, not shown.
 
 **Two Slurm nodes, one GPU each.** The server is one Kubernetes node with two GPUs. Running two `slurmd` pods with one GPU each, instead of one pod with both, gives you a real two-node Slurm cluster: multi-node jobs, a rendezvous between nodes, and gradients averaged over the network. The blueprint sets `oversubscribeNode: true`, which lets both pods share one Kubernetes node; on a real cluster you leave it off, so each Slurm node gets its own server.
 

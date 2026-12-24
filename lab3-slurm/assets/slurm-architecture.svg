@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1000" viewBox="0 0 680 500">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#5E5E5E" stroke-width="1.5"/></marker></defs>
+<rect width="680" height="500" fill="#FFFFFF"/>
+<rect x="200" y="16" width="280" height="56" rx="8" fill="#F4F4F4" stroke="#878787" stroke-width="1"/>
+<text x="340.0" y="35.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="bold" fill="#2C2C2C" font-family="Helvetica, Arial, sans-serif">AI Factory blueprint slurm-gpu</text>
+<text x="340.0" y="55.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5E5E5E" font-family="Helvetica, Arial, sans-serif">Installs the operator, then the cluster</text>
+
+<rect x="20" y="96" width="640" height="380" rx="20" fill="none" stroke="#878787" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="40" y="308" font-size="14" font-weight="bold" fill="#2C2C2C" font-family="Helvetica, Arial, sans-serif">Kubernetes node (RKE2)</text>
+<text x="40" y="328" font-size="12" fill="#5E5E5E" font-family="Helvetica, Arial, sans-serif">2 × NVIDIA L40S</text>
+<rect x="40" y="140" width="170" height="130" rx="12" fill="none" stroke="#878787" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="56" y="162" font-size="12" fill="#5E5E5E" font-family="Helvetica, Arial, sans-serif">Namespace slinky</text>
+<rect x="56" y="182" width="138" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text x="125.0" y="201.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="bold" fill="#3C3489" font-family="Helvetica, Arial, sans-serif">Slurm operator</text>
+<text x="125.0" y="221.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7" font-family="Helvetica, Arial, sans-serif">Builds Slurm pods</text>
+
+<rect x="230" y="140" width="410" height="316" rx="12" fill="none" stroke="#878787" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="246" y="162" font-size="12" fill="#5E5E5E" font-family="Helvetica, Arial, sans-serif">Namespace slurm</text>
+<rect x="250" y="176" width="110" height="56" rx="8" fill="#F4F4F4" stroke="#878787" stroke-width="1"/>
+<text x="305.0" y="195.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="bold" fill="#2C2C2C" font-family="Helvetica, Arial, sans-serif">Login pod</text>
+<text x="305.0" y="215.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5E5E5E" font-family="Helvetica, Arial, sans-serif">srun, sbatch</text>
+
+<rect x="380" y="176" width="110" height="56" rx="8" fill="#F4F4F4" stroke="#878787" stroke-width="1"/>
+<text x="435.0" y="195.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="bold" fill="#2C2C2C" font-family="Helvetica, Arial, sans-serif">slurmctld</text>
+<text x="435.0" y="215.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5E5E5E" font-family="Helvetica, Arial, sans-serif">Scheduler</text>
+
+<rect x="510" y="176" width="110" height="56" rx="8" fill="#F4F4F4" stroke="#878787" stroke-width="1"/>
+<text x="565.0" y="195.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="bold" fill="#2C2C2C" font-family="Helvetica, Arial, sans-serif">slurmrestd</text>
+<text x="565.0" y="215.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5E5E5E" font-family="Helvetica, Arial, sans-serif">REST :6820</text>
+
+<line x1="361" y1="204" x2="378" y2="204" stroke="#5E5E5E" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<line x1="509" y1="204" x2="492" y2="204" stroke="#5E5E5E" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M435 232 L435 250 L335 250 L335 270" stroke="#5E5E5E" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M435 250 L535 250 L535 270" stroke="#5E5E5E" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<rect x="250" y="272" width="170" height="64" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="335.0" y="295.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="bold" fill="#085041" font-family="Helvetica, Arial, sans-serif">Slurm node l40s-0</text>
+<text x="335.0" y="315.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56" font-family="Helvetica, Arial, sans-serif">slurmd, 1 × L40S</text>
+
+<rect x="450" y="272" width="170" height="64" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="535.0" y="295.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="bold" fill="#085041" font-family="Helvetica, Arial, sans-serif">Slurm node l40s-1</text>
+<text x="535.0" y="315.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56" font-family="Helvetica, Arial, sans-serif">slurmd, 1 × L40S</text>
+
+<line x1="335" y1="336" x2="335" y2="378" stroke="#878787" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="535" y1="336" x2="535" y2="378" stroke="#878787" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="250" y="378" width="370" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="1"/>
+<text x="435.0" y="397.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="bold" fill="#2C2C2C" font-family="Helvetica, Arial, sans-serif">Shared volume slurm-shared (RWX)</text>
+<text x="435.0" y="417.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5E5E5E" font-family="Helvetica, Arial, sans-serif">/shared: Python, model cache, job output</text>
+
+<path d="M260 72 L260 84 L180 84 L180 180" stroke="#5E5E5E" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<line x1="420" y1="72" x2="420" y2="138" stroke="#5E5E5E" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<line x1="194" y1="210" x2="228" y2="210" stroke="#5E5E5E" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+</svg>
