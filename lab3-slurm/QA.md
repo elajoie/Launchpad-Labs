@@ -194,7 +194,7 @@ sleep 15; cat /shared/jobs/logs/rest-hello-*.out
 EOF
 ```
 
-- Expect: `v0.0.45` listed; ping shows `slurm-controller-0 UP primary` (record what it shows); two nodes [W], `IDLE`; a `job_id`; output `l40s-0` and `l40s-1` [one line per worker]. If `v0.0.45` is missing, record the listed versions.
+- Expect: `v0.0.45` listed; ping shows `slurm-controller-0` with `responding=True` (record the fields); two nodes [W], `IDLE`; a `job_id`; output `l40s-0` and `l40s-1` [one line per worker]. If `v0.0.45` is missing, record the listed versions.
 
 ## 13. Upgrade to 1.1.0
 

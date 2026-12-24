@@ -44,8 +44,9 @@ def main():
         for v in sorted({p.split("/")[2] for p in paths if p.startswith("/slurm/v")}):
             print(v)
     elif cmd == "ping":
+        # Field names differ between API versions, so print every field the server sends.
         for p in call(api + "/ping/").get("pings", []):
-            print(p.get("hostname"), p.get("pinged"), p.get("mode"))
+            print(p.get("hostname"), " ".join("{}={}".format(k, v) for k, v in sorted(p.items()) if k != "hostname"))
     elif cmd == "nodes":
         for n in call(api + "/nodes/").get("nodes", []):
             print(n.get("name"), ",".join(n.get("state", [])))

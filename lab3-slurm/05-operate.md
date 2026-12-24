@@ -71,7 +71,7 @@ $R nodes                                       # GET /slurm/v0.0.45/nodes/
 
 ```
 v0.0.45
-slurm-controller-0 UP primary
+slurm-controller-0 latency=… primary=True responding=True
 l40s-0 IDLE
 l40s-1 IDLE
 ```
