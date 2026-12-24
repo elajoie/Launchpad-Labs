@@ -2,11 +2,12 @@
 """Small Slurm REST API client for Lab 3. Standard library only: the login image has
 python3 but no curl.
 
-    export $(scontrol token lifespan=900)        # sets SLURM_JWT
-    python3 /shared/jobs/slurm_rest.py versions  # data parser versions the server offers
-    python3 /shared/jobs/slurm_rest.py ping
-    python3 /shared/jobs/slurm_rest.py nodes
-    python3 /shared/jobs/slurm_rest.py submit 2  # one task on each of 2 nodes
+    TOKEN=$(scontrol token lifespan=900)         # SLURM_JWT=...; don't export it:
+                                                 # srun and sbatch fail with SLURM_JWT set
+    env "$TOKEN" python3 /shared/jobs/slurm_rest.py versions
+    env "$TOKEN" python3 /shared/jobs/slurm_rest.py ping
+    env "$TOKEN" python3 /shared/jobs/slurm_rest.py nodes
+    env "$TOKEN" python3 /shared/jobs/slurm_rest.py submit 2   # one task on each of 2 nodes
 """
 import json
 import os
@@ -35,7 +36,7 @@ def call(path, body=None):
 
 def main():
     if "SLURM_JWT" not in os.environ:
-        sys.exit("SLURM_JWT is not set: run  export $(scontrol token lifespan=900)")
+        sys.exit('SLURM_JWT is not set: run  TOKEN=$(scontrol token lifespan=900)  and  env "$TOKEN" python3 ' + sys.argv[0] + " ...")
     cmd = sys.argv[1] if len(sys.argv) > 1 else "ping"
     api = "/slurm/" + VERSION
 

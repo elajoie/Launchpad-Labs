@@ -65,7 +65,8 @@ kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
 | `torch.cuda.is_available()` is `False` on an `l40s` node | The job ran without `--gres=gpu:N`, or the driver is older than 570 for CUDA 12.8 | Ask for the GPU; check `nvidia-smi` on the host |
 | Multi-GPU job hangs at the start, or `NCCL WARN … Connection refused` | The rendezvous port or the pod network between the pods is blocked, for example by a NetworkPolicy | Check `kubectl -n slurm get networkpolicy`; rerun with `NCCL_DEBUG=INFO` in `train-ddp.sbatch` |
 | `RESULT` appears twice in one log | The processes didn't form one job | Use the `train_lora_ddp.py` from this repository, which starts the process group itself |
-| REST calls return `401` or `Authentication failure` | Missing or expired token | Run `export $(scontrol token lifespan=900)` again |
+| REST calls return `401` or `Authentication failure` | Missing or expired token | Run `TOKEN=$(scontrol token lifespan=900)` again (chapter 5) |
+| `srun: fatal: auth/jwt is not supported for use with srun` | `SLURM_JWT` is exported in the shell, so the Slurm commands try to use the REST token | `unset SLURM_JWT`, or open a new login shell |
 | REST calls return `404` | Wrong API version | `python3 /shared/jobs/slurm_rest.py versions` lists the versions; set `SLURM_REST_VERSION` to one of them |
 | Namespace `slurm` stuck `Terminating` | Slurm resources kept their finalizers after the operator was removed | `kubectl -n slurm get controllers,nodesets,loginsets,restapis -o name \| xargs -r kubectl -n slurm patch --type merge -p '{"metadata":{"finalizers":null}}'` |
 | A job stays `PD` with reason `PartitionNodeLimit` | It asks for more nodes than partition `l40s` has, usually because `/shared/jobs/cluster.env` is from another `configure.sh` run than the installed blueprint | Cancel it; run `./configure.sh` with the installed size and copy the job files again (chapter 3) |

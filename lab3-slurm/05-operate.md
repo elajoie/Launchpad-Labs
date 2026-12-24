@@ -57,16 +57,16 @@ The blueprint still says `$WORKERS` replicas, and a later change to the workload
 
 ## Use the Slurm REST API
 
-`slurmrestd` exposes Slurm over HTTP, for portals, pipelines and schedulers that submit work programmatically. It authenticates each request with a JSON Web Token that `scontrol token` issues for the calling user, sent in the `X-SLURM-USER-TOKEN` header.
+`slurmrestd` exposes Slurm over HTTP, for portals, pipelines and schedulers that submit work programmatically. It authenticates each request with a JSON Web Token that `scontrol token` issues for the calling user, sent in the `X-SLURM-USER-TOKEN` header. The commands below pass the token only to the REST client: with `SLURM_JWT` exported in the shell, `srun` and `sbatch` try to use it and fail with `auth/jwt is not supported`.
 
 The login image has no `curl`, so the lab uses `slurm_rest.py`, a short Python client that needs only the standard library: each command is one HTTP call, which you can read in the script. In the login pod:
 
 ```bash
-export $(scontrol token lifespan=900)          # sets SLURM_JWT for 15 minutes
-R="python3 /shared/jobs/slurm_rest.py"
-$R versions                                    # GET /openapi/v3: the API versions on offer
-$R ping                                        # GET /slurm/v0.0.45/ping/
-$R nodes                                       # GET /slurm/v0.0.45/nodes/
+TOKEN=$(scontrol token lifespan=900)           # SLURM_JWT=…, valid for 15 minutes
+R() { env "$TOKEN" python3 /shared/jobs/slurm_rest.py "$@"; }
+R versions                                     # GET /openapi/v3: the API versions on offer
+R ping                                         # GET /slurm/v0.0.45/ping/
+R nodes                                        # GET /slurm/v0.0.45/nodes/
 ```
 
 ```
@@ -79,7 +79,7 @@ l40s-1 IDLE,DYNAMIC_NORM
 `DYNAMIC_NORM` marks a dynamic node: the slurmd pod registered itself when it started, instead of being listed in `slurm.conf`. Submit a job over the API, one task on each node; `$WORKERS` comes from `cluster.env`, so the job never asks for more nodes than exist. The script sends `POST /slurm/v0.0.45/job/submit` with a JSON body: the partition, working directory, output file, node and task counts, and the batch script itself.
 
 ```bash
-$R submit $WORKERS
+R submit $WORKERS
 squeue
 cat /shared/jobs/logs/rest-hello-*.out
 ```
