@@ -71,12 +71,12 @@ $R nodes                                       # GET /slurm/v0.0.45/nodes/
 
 ```
 v0.0.45
-slurm-controller-0 latency=… primary=True responding=True
-l40s-0 IDLE
-l40s-1 IDLE
+slurm-controller-0 latency=958 primary=True responding=True status=No error
+l40s-0 IDLE,DYNAMIC_NORM
+l40s-1 IDLE,DYNAMIC_NORM
 ```
 
-Submit a job over the API, one task on each node. The script sends `POST /slurm/v0.0.45/job/submit` with a JSON body: the partition, working directory, output file, node and task counts, and the batch script itself.
+`DYNAMIC_NORM` marks a dynamic node: the slurmd pod registered itself when it started, instead of being listed in `slurm.conf`. Submit a job over the API, one task on each node; `$WORKERS` comes from `cluster.env`, so the job never asks for more nodes than exist. The script sends `POST /slurm/v0.0.45/job/submit` with a JSON body: the partition, working directory, output file, node and task counts, and the batch script itself.
 
 ```bash
 $R submit $WORKERS
