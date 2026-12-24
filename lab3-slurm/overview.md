@@ -1,6 +1,6 @@
 # Run Multi-Node GPU Jobs with Slurm on Kubernetes through SUSE AI Factory with NVIDIA
 
-Slurm is the scheduler most HPC and AI training clusters run on: users log in, write a batch script, and ask for nodes and GPUs. Kubernetes is where most AI platforms run. **Slinky**, SchedMD's Slurm operator, runs a real Slurm cluster on Kubernetes, and SUSE Application Collection ships it as supported charts.
+Slurm is the scheduler most HPC and AI training clusters run on: users log in, write a batch script, and ask for nodes and GPUs. Kubernetes is where most AI platforms run. **Slinky**, the open source Slurm-on-Kubernetes toolkit developed by SchedMD (now part of NVIDIA), runs a real Slurm cluster on Kubernetes, and SUSE Application Collection ships it as supported charts.
 
 In this lab you package those charts as a SUSE AI Factory blueprint, install a Slurm cluster whose two Slurm nodes each own one NVIDIA L40S, and use it the way a research team would: from a login node, with `srun`, `sbatch` and `squeue`. You finish by fine-tuning a model with LoRA across both nodes, with PyTorch data parallelism over NCCL, the same task you ran interactively under Run:ai in [Lab 2](../lab2-runai/overview.md).
 

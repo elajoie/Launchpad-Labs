@@ -106,6 +106,6 @@ The adapters are in `/shared/runs/<run name>/adapter`, a few tens of megabytes e
 | Software | Container image per workload | Shared file system, or containers with Pyxis and enroot |
 | Waiting work | Queued against project quotas, can preempt | Queued by partition, priority and resources |
 
-Many organizations run both on the same platform: Slurm for teams that already work in batch scripts, Kubernetes-native schedulers for everything else.
+Many organizations run both on the same platform: Slurm for teams that already work in batch scripts, Kubernetes-native schedulers for everything else. Slinky's second component, **Slurm Bridge**, goes one step further: Slurm schedules selected Kubernetes pods too, so both kinds of work share one queue and one set of nodes.
 
 **Checkpoint:** the setup job printed `environment ready`, and you have `RESULT` lines for a one-node and a two-node run. Continue to [Operate](05-operate.md).

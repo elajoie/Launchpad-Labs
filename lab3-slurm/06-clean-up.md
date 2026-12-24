@@ -66,6 +66,7 @@ kubectl describe node | grep -A8 'Allocated resources' | grep nvidia.com/gpu
 
 ## References
 
+- [NVIDIA Slinky](https://www.nvidia.com/en-us/software/slinky/) and [NVIDIA Slurm and Slinky support](https://www.nvidia.com/en-us/software/slurm-slinky-support/)
 - [Slinky slurm-operator documentation](https://slinky.schedmd.com/) and its [installation guide](https://slinky.schedmd.com/slurm-operator/v1.0.3/installation.html)
 - [SUSE Application Collection: Slurm Operator](https://apps.rancher.io/applications/slurm-operator) and [Slurm Cluster](https://apps.rancher.io/applications/slurm)
 - [Slurm documentation](https://slurm.schedmd.com/documentation.html): `sbatch`, `srun`, GRES, the REST API

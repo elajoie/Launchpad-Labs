@@ -1,6 +1,6 @@
 # Lab 3: Run Multi-Node GPU Jobs with Slurm on Kubernetes through SUSE AI Factory with NVIDIA
 
-NVIDIA LaunchPad lab: package SchedMD's Slinky charts from SUSE Application Collection (`slurm-operator` and `slurm` 1.3.0, Slurm 26.05.6) as a SUSE AI Factory blueprint, install a Slurm cluster whose two Slurm nodes each own one L40S, run interactive and batch jobs, and fine-tune Qwen2.5-1.5B-Instruct with LoRA data-parallel across both nodes.
+NVIDIA LaunchPad lab: package the Slinky charts (developed by SchedMD, now part of NVIDIA) from SUSE Application Collection (`slurm-operator` and `slurm` 1.3.0, Slurm 26.05.6) as a SUSE AI Factory blueprint, install a Slurm cluster whose two Slurm nodes each own one L40S, run interactive and batch jobs, and fine-tune Qwen2.5-1.5B-Instruct with LoRA data-parallel across both nodes.
 
 | Path | What it is |
 | --- | --- |
@@ -24,5 +24,5 @@ NVIDIA LaunchPad lab: package SchedMD's Slinky charts from SUSE Application Coll
 | Use | Text |
 | --- | --- |
 | Lab title | Run Multi-Node GPU Jobs with Slurm on Kubernetes through SUSE AI Factory with NVIDIA |
-| Catalog card (≈50 words) | Install a Slurm cluster on Kubernetes with SchedMD Slinky from SUSE Application Collection, packaged as a SUSE AI Factory blueprint. Turn two NVIDIA L40S GPUs into two Slurm nodes, submit and queue jobs from a login node, fine-tune a model with LoRA across both nodes, then drain, scale and upgrade the cluster. |
+| Catalog card (≈50 words) | Install a Slurm cluster on Kubernetes with Slinky from SUSE Application Collection, packaged as a SUSE AI Factory blueprint. Turn two NVIDIA L40S GPUs into two Slurm nodes, submit and queue jobs from a login node, fine-tune a model with LoRA across both nodes, then drain, scale and upgrade the cluster. |
 | Track / series | SUSE AI Factory with NVIDIA – Lab 3 of N |
