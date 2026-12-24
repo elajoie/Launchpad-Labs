@@ -124,7 +124,13 @@ S 'for i in $(seq 1 $((TOTAL_GPUS + 1))); do sbatch --job-name=sleep$i --gres=gp
 S 'squeue --start; scancel --name=sleep$((TOTAL_GPUS + 1)); squeue'
 S "sbatch --array=0-5 --gres=gpu:1 --output=/shared/jobs/logs/array-%A_%a.out --wrap 'echo task \$SLURM_ARRAY_TASK_ID on \$HOSTNAME; sleep 20'"
 kubectl -n slurm get pods
-kubectl -n slurm exec slurm-worker-l40s-0 -c slurmd -- ps -eo pid,user,args | grep -E 'slurmstepd|sleep'
+kubectl -n slurm exec slurm-worker-l40s-0 -c slurmd -- python3 -c '
+import os
+for pid in sorted(filter(str.isdigit, os.listdir("/proc")), key=int):
+    try: args = open("/proc/%s/cmdline" % pid, "rb").read().replace(b"\0", b" ").decode().strip()
+    except OSError: continue
+    if pid != str(os.getpid()) and ("slurmstepd" in args or "sleep" in args): print(pid, args)
+'
 sleep 150; S "cat /shared/jobs/logs/array-*.out; squeue"
 ```
 

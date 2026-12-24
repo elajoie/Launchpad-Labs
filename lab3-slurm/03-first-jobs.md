@@ -139,7 +139,13 @@ In the System Console, while a job runs:
 
 ```bash
 kubectl -n slurm get pods
-kubectl -n slurm exec slurm-worker-l40s-0 -c slurmd -- ps -eo pid,user,args | grep -E 'slurmstepd|sleep'
+kubectl -n slurm exec slurm-worker-l40s-0 -c slurmd -- python3 -c '
+import os
+for pid in sorted(filter(str.isdigit, os.listdir("/proc")), key=int):
+    try: args = open("/proc/%s/cmdline" % pid, "rb").read().replace(b"\0", b" ").decode().strip()
+    except OSError: continue
+    if pid != str(os.getpid()) and ("slurmstepd" in args or "sleep" in args): print(pid, args)
+'
 ```
 
 The pod list doesn't change: a Slurm job is a set of processes that `slurmd` starts inside its pod, not a new pod. Kubernetes decides which pods are Slurm nodes and what hardware they get; Slurm decides which job runs where, and when. Compare this with Run:ai in Lab 2, where every workload is its own pod.
